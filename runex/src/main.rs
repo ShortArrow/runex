@@ -309,18 +309,21 @@ enum ConfigAction {
 }
 
 
+/// The `--config` path when given, otherwise the default config path
+/// (`RUNEX_CONFIG`, then `$XDG_CONFIG_HOME/runex/config.toml`).
+fn config_path_or_default(config_flag: Option<&Path>) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    match config_flag {
+        Some(path) => Ok(path.to_path_buf()),
+        None => Ok(default_config_path()?),
+    }
+}
+
 /// Load config, erroring if the path or parse fails. Used by commands that
 /// require a valid config (Expand, List, Which).
 pub(crate) fn resolve_config(
     config_override: Option<&Path>,
 ) -> Result<(PathBuf, Config), Box<dyn std::error::Error>> {
-    if let Some(path) = config_override {
-        let config = load_config(path).map_err(|e| {
-            format!("failed to load config {}: {e}", sanitize_for_display(&path.display().to_string()))
-        })?;
-        return Ok((path.to_path_buf(), config));
-    }
-    let path = default_config_path()?;
+    let path = config_path_or_default(config_override)?;
     let config = load_config(&path).map_err(|e| {
         format!("failed to load config {}: {e}", sanitize_for_display(&path.display().to_string()))
     })?;
@@ -350,6 +353,9 @@ pub(crate) fn compute_precache_fingerprint(config_path: &Path, shell: &str) -> S
     let mtime = crate::app::precache::config_mtime(config_path);
     crate::app::precache::compute_fingerprint(&path_env, mtime, shell)
 }
+
+/// A probe answering whether a command exists on the effective PATH.
+pub(crate) type CommandExists = Box<dyn Fn(&str) -> bool>;
 
 /// Per-invocation runtime context shared by every command handler
 /// that needs config + resolved shell + a `command_exists` probe.
@@ -381,7 +387,7 @@ pub(crate) struct AppContext {
     /// completeness of the context shape.
     #[allow(dead_code)]
     pub(crate) fingerprint: String,
-    pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
+    pub(crate) command_exists: CommandExists,
 }
 
 impl AppContext {
@@ -419,19 +425,8 @@ impl AppContext {
     ) -> OptionalContext {
         let (config_path, config_opt, parse_error) = resolve_config_opt(config_flag);
         let shell = resolve_shell(shell_flag).ok().flatten();
-        let resolved_shell = shell.unwrap_or(Shell::Bash);
-        let fingerprint = compute_precache_fingerprint(
-            &config_path,
-            &format!("{resolved_shell:?}").to_lowercase(),
-        );
-        let hint = precache_enabled
-            .then(|| crate::app::precache::load_cache(&fingerprint))
-            .flatten()
-            .map(|cache| cache.commands);
-        let command_exists: Box<dyn Fn(&str) -> bool> = Box::new(make_command_exists_owned(
-            path_prepend.map(|p| p.to_path_buf()),
-            hint,
-        ));
+        let (fingerprint, command_exists) =
+            precache_command_exists(&config_path, shell, path_prepend, precache_enabled);
         OptionalContext {
             config_path,
             config: config_opt,
@@ -450,19 +445,8 @@ impl AppContext {
         precache_enabled: bool,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let shell = resolve_shell(shell_flag)?;
-        let resolved_shell = shell.unwrap_or(Shell::Bash);
-        let fingerprint = compute_precache_fingerprint(
-            &config_path,
-            &format!("{resolved_shell:?}").to_lowercase(),
-        );
-        let hint = precache_enabled
-            .then(|| crate::app::precache::load_cache(&fingerprint))
-            .flatten()
-            .map(|cache| cache.commands);
-        let command_exists: Box<dyn Fn(&str) -> bool> = Box::new(make_command_exists_owned(
-            path_prepend.map(|p| p.to_path_buf()),
-            hint,
-        ));
+        let (fingerprint, command_exists) =
+            precache_command_exists(&config_path, shell, path_prepend, precache_enabled);
         Ok(Self {
             config_path,
             config,
@@ -471,6 +455,31 @@ impl AppContext {
             command_exists,
         })
     }
+}
+
+/// The precache fingerprint for `(config_path, shell)` and a
+/// `command_exists` probe that consults the matching precache hint
+/// when `precache_enabled`. A missing shell fingerprints as bash.
+fn precache_command_exists(
+    config_path: &Path,
+    shell: Option<Shell>,
+    path_prepend: Option<&Path>,
+    precache_enabled: bool,
+) -> (String, CommandExists) {
+    let resolved_shell = shell.unwrap_or(Shell::Bash);
+    let fingerprint = compute_precache_fingerprint(
+        config_path,
+        &format!("{resolved_shell:?}").to_lowercase(),
+    );
+    let hint = precache_enabled
+        .then(|| crate::app::precache::load_cache(&fingerprint))
+        .flatten()
+        .map(|cache| cache.commands);
+    let command_exists: CommandExists = Box::new(make_command_exists_owned(
+        path_prepend.map(|p| p.to_path_buf()),
+        hint,
+    ));
+    (fingerprint, command_exists)
 }
 
 /// Same fields as [`AppContext`] but `config` is optional and a
@@ -486,7 +495,7 @@ pub(crate) struct OptionalContext {
     pub(crate) shell: Option<Shell>,
     #[allow(dead_code)]
     pub(crate) fingerprint: String,
-    pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
+    pub(crate) command_exists: CommandExists,
 }
 
 /// Items at crate root use the util fns directly. cmd/* and util/*
@@ -637,11 +646,7 @@ fn run() -> CmdResult {
             cli.json,
         )?,
         Commands::Init { shell, yes } => {
-            let config_path = if let Some(p) = cli.config.as_deref() {
-                p.to_path_buf()
-            } else {
-                default_config_path()?
-            };
+            let config_path = config_path_or_default(cli.config.as_deref())?;
             cmd::init::handle(
                 config_path,
                 shell.as_deref(),
@@ -662,11 +667,7 @@ fn run() -> CmdResult {
             )?
         }
         Commands::Add { key, expand, when } => {
-            let config_path = if let Some(p) = cli.config.as_deref() {
-                p.to_path_buf()
-            } else {
-                default_config_path()?
-            };
+            let config_path = config_path_or_default(cli.config.as_deref())?;
             cmd::add_remove::handle_add(
                 &config_path,
                 &key,
@@ -676,19 +677,11 @@ fn run() -> CmdResult {
             )?
         }
         Commands::Remove { key } => {
-            let config_path = if let Some(p) = cli.config.as_deref() {
-                p.to_path_buf()
-            } else {
-                default_config_path()?
-            };
+            let config_path = config_path_or_default(cli.config.as_deref())?;
             cmd::add_remove::handle_remove(&config_path, &key, &infra::env::SystemHomeDir)?
         }
         Commands::Config { action } => {
-            let config_path = if let Some(p) = cli.config.as_deref() {
-                p.to_path_buf()
-            } else {
-                default_config_path()?
-            };
+            let config_path = config_path_or_default(cli.config.as_deref())?;
             match action {
                 ConfigAction::Show => cmd::config::handle_show(&config_path)?,
                 ConfigAction::Type => cmd::config::handle_type(&config_path)?,
