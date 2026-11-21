@@ -261,4 +261,17 @@ mod windows_tests {
         let stdout = String::from_utf8(result.expect("cmd must exit in time")).unwrap();
         assert_eq!(stdout.trim(), "runex");
     }
+
+    /// Output past [`MAX_SUBPROCESS_OUTPUT_BYTES`] yields `None` on the
+    /// threaded Windows reader as it does on Unix.
+    #[test]
+    fn run_with_timeout_returns_none_when_output_exceeds_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let big = dir.path().join("big.txt");
+        std::fs::write(&big, vec![b'a'; MAX_SUBPROCESS_OUTPUT_BYTES + 1]).unwrap();
+
+        let result = run_with_timeout("cmd", &["/C", "type", big.to_str().unwrap()], None, 10);
+
+        assert!(result.is_none(), "oversized output must yield None");
+    }
 }
