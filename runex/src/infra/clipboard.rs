@@ -17,9 +17,10 @@
 //!   `xsel --clipboard --output`. First successful one wins.
 //! - macOS: `pbpaste` (always available on stock macOS).
 //!
-//! Each external command is given a 500 ms cap (poll `try_wait` 50× at
-//! 10 ms intervals) so a hung `xclip` against a missing X server
-//! doesn't block the runex hook indefinitely.
+//! Each external command runs through `infra::subprocess::run_capped`
+//! with a 500 ms deadline, so a hung `xclip` against a missing X server
+//! doesn't block the runex hook indefinitely, and its stdout is read
+//! while it runs and cut off at [`MAX_PROVIDER_OUTPUT_BYTES`].
 //!
 //! Empty clipboard returns `Ok(String::new())` rather than an error
 //! variant — the cmd-side handler emits empty stdout, the nu binding
@@ -39,6 +40,16 @@ use std::sync::OnceLock;
 /// --insert` string the shell has to absorb.
 pub(crate) const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
 
+/// Maximum bytes read from a provider's stdout. `powershell.exe` on WSL
+/// returns UTF-16LE with a two-byte BOM, so text that fits
+/// [`MAX_CLIPBOARD_BYTES`] once decoded can take twice that plus two on
+/// the pipe.
+#[cfg(unix)]
+const MAX_PROVIDER_OUTPUT_BYTES: usize = 2 * MAX_CLIPBOARD_BYTES + 2;
+
+#[cfg(unix)]
+const PROVIDER_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ClipboardError {
     #[error(
@@ -52,8 +63,8 @@ pub(crate) enum ClipboardError {
     #[cfg(unix)]
     #[error("clipboard read timed out after 500 ms")]
     Timeout,
-    #[error("clipboard text exceeds maximum size of {cap} bytes ({actual} bytes)")]
-    TooLarge { actual: usize, cap: usize },
+    #[error("clipboard text exceeds maximum size of {cap} bytes")]
+    TooLarge { cap: usize },
     #[error("clipboard text is not valid UTF-8 / UTF-16")]
     Decode,
     #[error("OS error: {0}")]
@@ -70,10 +81,7 @@ pub(crate) enum ClipboardError {
 pub(crate) fn read_clipboard_text() -> Result<String, ClipboardError> {
     let raw = read_raw()?;
     if raw.len() > MAX_CLIPBOARD_BYTES {
-        return Err(ClipboardError::TooLarge {
-            actual: raw.len(),
-            cap: MAX_CLIPBOARD_BYTES,
-        });
+        return Err(ClipboardError::TooLarge { cap: MAX_CLIPBOARD_BYTES });
     }
     Ok(raw)
 }
@@ -220,51 +228,24 @@ fn is_wsl() -> bool {
 
 #[cfg(unix)]
 fn try_provider(provider: (&str, Vec<&str>)) -> Result<String, ClipboardError> {
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
+    use crate::infra::subprocess::{run_capped, RunError};
 
     let (cmd, args) = provider;
-
-    let mut child = match Command::new(cmd)
-        .args(&args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .stdin(Stdio::null())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Err(ClipboardError::NoProvider);
+    match run_capped(cmd, &args, None, PROVIDER_TIMEOUT, MAX_PROVIDER_OUTPUT_BYTES) {
+        Ok(stdout) => decode(&stdout),
+        Err(RunError::Spawn(e)) if e.kind() == io::ErrorKind::NotFound => {
+            Err(ClipboardError::NoProvider)
         }
-        Err(e) => return Err(ClipboardError::Io(e)),
-    };
-
-    let deadline = Instant::now() + Duration::from_millis(500);
-    loop {
-        match child.try_wait()? {
-            Some(_status) => break,
-            None if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(ClipboardError::Timeout);
-            }
-            None => std::thread::sleep(Duration::from_millis(10)),
-        }
-    }
-
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
+        Err(RunError::Spawn(e)) => Err(ClipboardError::Io(e)),
+        Err(RunError::Timeout) => Err(ClipboardError::Timeout),
+        Err(RunError::Overflow) => Err(ClipboardError::TooLarge { cap: MAX_CLIPBOARD_BYTES }),
         // wl-paste exits 1 when nothing is on the Wayland clipboard;
         // treat that like an empty clipboard rather than escalating.
-        if cmd == "wl-paste" {
-            return Ok(String::new());
-        }
-        return Err(ClipboardError::Io(io::Error::other(
-            format!("{cmd} exited with status {}", output.status),
-        )));
+        Err(RunError::Failed(_)) if cmd == "wl-paste" => Ok(String::new()),
+        Err(RunError::Failed(status)) => Err(ClipboardError::Io(io::Error::other(format!(
+            "{cmd} exited with status {status}"
+        )))),
     }
-
-    decode(&output.stdout)
 }
 
 #[cfg(unix)]
@@ -305,13 +286,9 @@ mod tests {
     }
 
     #[test]
-    fn too_large_error_includes_actual_and_cap() {
-        let e = ClipboardError::TooLarge {
-            actual: 2 * 1024 * 1024,
-            cap: MAX_CLIPBOARD_BYTES,
-        };
+    fn too_large_error_includes_cap() {
+        let e = ClipboardError::TooLarge { cap: MAX_CLIPBOARD_BYTES };
         let msg = format!("{e}");
-        assert!(msg.contains("2097152"));
         assert!(msg.contains("1048576"));
     }
 
@@ -347,5 +324,30 @@ mod tests {
         // BOM + 3 bytes (odd length).
         let bytes = vec![0xFF, 0xFE, 0x68, 0x00, 0x69];
         assert!(matches!(decode(&bytes), Err(ClipboardError::Decode)));
+    }
+
+    /// A provider's stdout is read while it runs, so text larger than
+    /// the pipe buffer arrives whole instead of stalling the provider
+    /// until the deadline.
+    #[cfg(unix)]
+    #[test]
+    fn try_provider_returns_text_larger_than_a_pipe_buffer() {
+        let text = try_provider(("sh", vec!["-c", "yes a | head -c 200000"]))
+            .expect("a 200 000 byte clipboard must be read within the deadline");
+        assert_eq!(text.len(), 200_000);
+    }
+
+    /// Reading stops at the byte cap, and the provider's output past it
+    /// is reported as too large rather than buffered.
+    #[cfg(unix)]
+    #[test]
+    fn try_provider_reports_too_large_past_the_read_cap() {
+        let n = 2 * MAX_CLIPBOARD_BYTES + 3;
+        let script = format!("yes a | head -c {n}");
+        let result = try_provider(("sh", vec!["-c", script.as_str()]));
+        assert!(
+            matches!(result, Err(ClipboardError::TooLarge { .. })),
+            "expected TooLarge, got {result:?}"
+        );
     }
 }

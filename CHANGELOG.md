@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   seconds, as it already did on Linux and macOS, and reports no pwsh
   alias conflicts for that run. A `pwsh` that hung kept `doctor` from
   returning.
+- The nu Ctrl+V paste on Linux, macOS and WSL reads clipboard text up
+  to the 1 MiB cap. Larger text, 200 000 bytes in a test on WSL, timed
+  out after 500 ms, because runex read the clipboard tool's output only
+  after the tool exited. Text over the cap is reported as `clipboard text exceeds
+  maximum size of 1048576 bytes`, without the actual size.
 
 ### Docs
 
