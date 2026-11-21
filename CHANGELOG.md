@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   out after 500 ms, because runex read the clipboard tool's output only
   after the tool exited. Text over the cap is reported as `clipboard text exceeds
   maximum size of 1048576 bytes`, without the actual size.
+- The nu Ctrl+V paste on Windows reads clipboard text up to the 1 MiB
+  cap and reports longer text as too large. It cut text at 524 288
+  UTF-16 units without saying so, and on a buffer missing its NUL
+  terminator it read past the end of the clipboard's allocation.
 
 ### Docs
 

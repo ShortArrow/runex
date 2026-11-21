@@ -95,7 +95,7 @@ fn read_raw() -> Result<String, ClipboardError> {
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, OpenClipboard,
     };
-    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
     /// `CF_UNICODETEXT = 13` per `winuser.h`. windows-sys exposes it
     /// via the constant; we redeclare here to avoid pulling in
@@ -148,30 +148,38 @@ fn read_raw() -> Result<String, ClipboardError> {
         )));
     }
 
-    // Walk the UTF-16 string until we hit the NUL terminator. Cap the
-    // walk at MAX_CLIPBOARD_BYTES / 2 (each u16 is 2 bytes) so a
-    // malformed clipboard payload missing its terminator can't run us
-    // off the end.
-    let mut len = 0usize;
-    let cap_u16 = MAX_CLIPBOARD_BYTES / 2;
-    // Safety: clipboard data is guaranteed NUL-terminated when
-    // CF_UNICODETEXT format is honoured. The cap guards malformed
-    // payloads that omit the terminator.
-    while len < cap_u16 && unsafe { *locked.add(len) } != 0 {
-        len += 1;
-    }
+    // Safety: `handle` is the clipboard's global memory object, locked
+    // above. GlobalSize returns its allocated size in bytes, or 0 on
+    // failure, which reads as an empty buffer.
+    let units = unsafe { GlobalSize(handle as _) } / 2;
 
-    // Safety: locked is a valid pointer to `len` u16 values
-    // (established by the walk above). We hold the clipboard guard so
-    // the OS won't reuse the buffer.
-    let slice = unsafe { std::slice::from_raw_parts(locked, len) };
-    let result = String::from_utf16(slice).map_err(|_| ClipboardError::Decode);
+    // Safety: GlobalLock returned a pointer to an allocation of at
+    // least `units` u16 values, so the slice stays inside it even when
+    // a malformed payload omits its NUL terminator. We hold the
+    // clipboard guard so the OS won't reuse the buffer.
+    let slice = unsafe { std::slice::from_raw_parts(locked, units) };
+    let result = text_from_clipboard_units(slice);
 
     // Safety: GlobalUnlock balances the GlobalLock above. Ignoring
     // the return value is documented behaviour for read-only locks.
     unsafe { GlobalUnlock(handle as _) };
 
     result
+}
+
+/// Decode the CF_UNICODETEXT units of a clipboard buffer: the text up
+/// to the first NUL, or the whole buffer when it has no terminator.
+///
+/// Every UTF-16 unit takes at least one UTF-8 byte, so a text of more
+/// than [`MAX_CLIPBOARD_BYTES`] units cannot fit the UTF-8 cap and is
+/// reported as too large without being decoded.
+#[cfg(windows)]
+fn text_from_clipboard_units(units: &[u16]) -> Result<String, ClipboardError> {
+    let len = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    if len > MAX_CLIPBOARD_BYTES {
+        return Err(ClipboardError::TooLarge { cap: MAX_CLIPBOARD_BYTES });
+    }
+    String::from_utf16(&units[..len]).map_err(|_| ClipboardError::Decode)
 }
 
 // ─── Unix (Linux / macOS / WSL) ─────────────────────────────────────
@@ -349,5 +357,57 @@ mod tests {
             matches!(result, Err(ClipboardError::TooLarge { .. })),
             "expected TooLarge, got {result:?}"
         );
+    }
+
+    #[cfg(windows)]
+    mod clipboard_units {
+        use super::*;
+
+        fn units(s: &str) -> Vec<u16> {
+            s.encode_utf16().collect()
+        }
+
+        #[test]
+        fn stops_at_the_first_nul() {
+            let mut buf = units("hi");
+            buf.extend([0, u16::from(b'x')]);
+            assert_eq!(text_from_clipboard_units(&buf).unwrap(), "hi");
+        }
+
+        /// A buffer without a terminator ends at its own size.
+        #[test]
+        fn reads_a_buffer_without_a_terminator_to_its_end() {
+            assert_eq!(text_from_clipboard_units(&units("hi")).unwrap(), "hi");
+        }
+
+        /// Every UTF-16 unit takes at least one UTF-8 byte, so a text of
+        /// MAX_CLIPBOARD_BYTES units can still fit the UTF-8 cap and is
+        /// returned whole.
+        #[test]
+        fn returns_a_text_of_max_clipboard_bytes_units_whole() {
+            let buf = vec![u16::from(b'a'); MAX_CLIPBOARD_BYTES];
+            let text = text_from_clipboard_units(&buf).unwrap();
+            assert_eq!(text.len(), MAX_CLIPBOARD_BYTES);
+        }
+
+        /// A text past the cap is an error, not a truncated paste.
+        #[test]
+        fn reports_too_large_past_the_cap_instead_of_truncating() {
+            let buf = vec![u16::from(b'a'); MAX_CLIPBOARD_BYTES + 1];
+            let result = text_from_clipboard_units(&buf);
+            assert!(
+                matches!(result, Err(ClipboardError::TooLarge { .. })),
+                "expected TooLarge, got {:?}",
+                result.map(|t| t.len())
+            );
+        }
+
+        #[test]
+        fn rejects_unpaired_surrogates() {
+            assert!(matches!(
+                text_from_clipboard_units(&[0xD800]),
+                Err(ClipboardError::Decode)
+            ));
+        }
     }
 }
