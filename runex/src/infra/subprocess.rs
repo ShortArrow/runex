@@ -1,7 +1,6 @@
 //! Run a child process with a wall-clock timeout and a cap on the
 //! stdout it may produce.
 
-#[cfg(unix)]
 use std::time::Duration;
 
 /// Maximum bytes read from a subprocess's stdout.
@@ -58,19 +57,59 @@ fn drain_readable(fd: std::os::unix::io::RawFd, buf: &mut Vec<u8>, limit: usize)
     }
 }
 
+/// Why [`run_capped`] returned no output.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum RunError {
+    /// The child could not be started; `NotFound` means no such program.
+    #[error("could not start: {0}")]
+    Spawn(std::io::Error),
+    /// The child was still running at the deadline and was killed.
+    #[error("timed out")]
+    Timeout,
+    /// stdout went past the byte cap.
+    #[error("output exceeded the size cap")]
+    Overflow,
+    /// The child exited unsuccessfully.
+    #[error("exited with {0}")]
+    Failed(std::process::ExitStatus),
+}
+
 /// Run a command with a timeout.
 ///
 /// Returns `Some(stdout bytes)` when the child exits successfully within
 /// `timeout_secs` seconds and its output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`].
 /// Returns `None` if the child times out, exits with a non-zero status, or produces
 /// oversized output.
-#[cfg(unix)]
 pub(crate) fn run_with_timeout(
     program: &str,
     args: &[&str],
     env_path: Option<&str>,
     timeout_secs: u64,
 ) -> Option<Vec<u8>> {
+    run_capped(
+        program,
+        args,
+        env_path,
+        Duration::from_secs(timeout_secs),
+        MAX_SUBPROCESS_OUTPUT_BYTES,
+    )
+    .ok()
+}
+
+/// Run `program` with stdin and stderr closed, reading its stdout while
+/// it runs. Returns the stdout of a child that exits successfully
+/// within `timeout` having written at most `max_bytes`.
+///
+/// On Unix the child leads its own process group, and the whole group
+/// is killed at the deadline or on overflow.
+#[cfg(unix)]
+pub(crate) fn run_capped(
+    program: &str,
+    args: &[&str],
+    env_path: Option<&str>,
+    timeout: Duration,
+    max_bytes: usize,
+) -> Result<Vec<u8>, RunError> {
     use std::os::unix::io::AsRawFd;
     use std::os::unix::process::CommandExt;
 
@@ -84,63 +123,61 @@ pub(crate) fn run_with_timeout(
     }
     cmd.process_group(0);
 
-    let mut child = cmd.spawn().ok()?;
-    let stdout = child.stdout.take()?;
+    let mut child = cmd.spawn().map_err(RunError::Spawn)?;
+    let stdout = child.stdout.take().expect("stdout is piped");
     let fd = stdout.as_raw_fd();
     set_nonblocking(fd);
-    let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs);
+    let deadline = std::time::Instant::now() + timeout;
     let mut buf = Vec::new();
 
     loop {
         let remaining = deadline.saturating_duration_since(std::time::Instant::now());
         if remaining.is_zero() {
             kill_process_group(child.id());
-            return None;
+            return Err(RunError::Timeout);
         }
         let millis = remaining.as_millis().min(i32::MAX as u128) as i32;
         if poll_readable(fd, millis)
-            && let DrainResult::Overflow = drain_readable(fd, &mut buf, MAX_SUBPROCESS_OUTPUT_BYTES)
+            && let DrainResult::Overflow = drain_readable(fd, &mut buf, max_bytes)
         {
             kill_process_group(child.id());
-            return None;
+            return Err(RunError::Overflow);
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                drain_readable(fd, &mut buf, MAX_SUBPROCESS_OUTPUT_BYTES);
-                if buf.len() > MAX_SUBPROCESS_OUTPUT_BYTES {
-                    return None;
+                drain_readable(fd, &mut buf, max_bytes);
+                if buf.len() > max_bytes {
+                    return Err(RunError::Overflow);
                 }
                 if !status.success() {
-                    return None;
+                    return Err(RunError::Failed(status));
                 }
-                return Some(buf);
+                return Ok(buf);
             }
             Ok(None) => continue,
-            Err(_) => return None,
+            Err(e) => return Err(RunError::Spawn(e)),
         }
     }
 }
 
-/// Run a command with a timeout.
-///
-/// Returns `Some(stdout bytes)` when the child exits successfully within
-/// `timeout_secs` seconds and its output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`].
-/// Returns `None` if the child times out, exits with a non-zero status, or produces
-/// oversized output.
+/// Run `program` with stdin and stderr closed, reading its stdout while
+/// it runs. Returns the stdout of a child that exits successfully
+/// within `timeout` having written at most `max_bytes`.
 ///
 /// stdout is read on a separate thread so the deadline holds even while
 /// the child keeps the pipe open. On timeout only the direct child is
 /// killed; a grandchild that inherited the pipe keeps the reader thread
 /// blocked, and that thread is left behind rather than joined.
 #[cfg(not(unix))]
-pub(crate) fn run_with_timeout(
+pub(crate) fn run_capped(
     program: &str,
     args: &[&str],
     env_path: Option<&str>,
-    timeout_secs: u64,
-) -> Option<Vec<u8>> {
+    timeout: Duration,
+    max_bytes: usize,
+) -> Result<Vec<u8>, RunError> {
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     let mut cmd = std::process::Command::new(program);
     cmd.args(args);
@@ -151,14 +188,14 @@ pub(crate) fn run_with_timeout(
         cmd.env("PATH", path);
     }
 
-    let mut child = cmd.spawn().ok()?;
-    let stdout = child.stdout.take()?;
+    let mut child = cmd.spawn().map_err(RunError::Spawn)?;
+    let stdout = child.stdout.take().expect("stdout is piped");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = tx.send(read_capped(stdout, MAX_SUBPROCESS_OUTPUT_BYTES));
+        let _ = tx.send(read_capped(stdout, max_bytes));
     });
 
-    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -168,21 +205,21 @@ pub(crate) fn run_with_timeout(
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                return Err(RunError::Timeout);
             }
         }
     };
 
     let buf = rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .ok()?;
-    if buf.len() > MAX_SUBPROCESS_OUTPUT_BYTES {
-        return None;
+        .map_err(|_| RunError::Timeout)?;
+    if buf.len() > max_bytes {
+        return Err(RunError::Overflow);
     }
     if !status.success() {
-        return None;
+        return Err(RunError::Failed(status));
     }
-    Some(buf)
+    Ok(buf)
 }
 
 /// Read `reader` to its end, or until one byte past `limit` so the
