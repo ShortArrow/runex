@@ -17,5 +17,6 @@ pub mod env;
 pub mod integration_cache;
 pub mod integration_check;
 pub mod shell_alias;
+pub mod subprocess;
 #[cfg(windows)]
 pub mod win_path;
