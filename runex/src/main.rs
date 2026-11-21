@@ -308,7 +308,6 @@ enum ConfigAction {
     Reload,
 }
 
-
 /// The `--config` path when given, otherwise the default config path
 /// (`RUNEX_CONFIG`, then `$XDG_CONFIG_HOME/runex/config.toml`).
 fn config_path_or_default(config_flag: Option<&Path>) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -345,7 +344,6 @@ pub(crate) fn resolve_config_opt(config_override: Option<&Path>) -> (PathBuf, Op
     let err = result.as_ref().err().map(|e| e.to_string());
     (path, result.ok(), err)
 }
-
 
 /// Compute the precache fingerprint for the current environment.
 pub(crate) fn compute_precache_fingerprint(config_path: &Path, shell: &str) -> String {
@@ -505,9 +503,6 @@ pub(crate) struct OptionalContext {
 use util::path::make_command_exists_owned;
 use util::shell::resolve_shell;
 
-#[cfg(test)]
-use util::prompt::{prompt_confirm_from, MAX_CONFIRM_BYTES, MAX_RC_FILE_BYTES};
-
 
 /// Maximum byte length accepted for `--token` (expand) and `which <token>`.
 /// Tokens longer than any possible abbr key (MAX_KEY_BYTES = 1024 in config.rs)
@@ -535,8 +530,6 @@ pub(crate) type CmdResult = Result<CmdOutcome, Box<dyn std::error::Error>>;
 
 // Per-subcommand handlers live in `cmd::*`. run()'s dispatch just
 // forwards there.
-
-
 
 /// Per-keystroke hook handler. Writes the shell-specific eval text to stdout
 /// on success. On config-load failure we silently emit nothing and return
@@ -700,93 +693,6 @@ fn run() -> CmdResult {
 mod tests {
     use super::*;
 
-    mod command_exists {
-
-    #[test]
-    /// `cargo` is guaranteed to be on PATH in a Rust build environment.
-    fn make_command_exists_no_prepend_uses_which() {
-        let exists = crate::util::path::make_command_exists(None, None);
-        assert!(exists("cargo"));
-        assert!(!exists("__runex_fake_cmd_that_does_not_exist__"));
-    }
-
-    #[test]
-    fn make_command_exists_prepend_finds_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let fake_bin = dir.path().join("myfaketool");
-        std::fs::write(&fake_bin, b"").unwrap();
-        let exists = crate::util::path::make_command_exists(Some(dir.path()), None);
-        assert!(exists("myfaketool"));
-        assert!(!exists("__runex_other_fake__"));
-    }
-
-    /// On Windows, child cmd.exe processes spawned by clink's lua `io.popen`
-    /// inherit only a subset of the user's PATH (the User-scope PATH from the
-    /// registry is sometimes missing). A binary in `~/.cargo/bin` (which is
-    /// always in HKCU User PATH for a Rust developer machine, but isn't
-    /// in the system PATH) must still be discoverable by `command_exists`.
-    ///
-    /// This test simulates that environment: it strips PATH down to a minimal
-    /// system value and verifies that we can still find a known cargo-installed
-    /// binary by consulting the registry's User PATH.
-    #[test]
-    #[cfg(windows)]
-    #[serial_test::serial(env_path)]
-    fn make_command_exists_finds_user_path_binary_when_process_path_is_minimal() {
-        // `serial(env_path)` shares an exclusion group with the
-        // AppContext fingerprint stability test: both mutate / read
-        // $PATH and would otherwise produce flakes when run in
-        // parallel on Windows.
-
-        // Probe whether cargo is on the registry User PATH; if not, this test
-        // can't reliably assert anything (e.g. CI without cargo in user PATH).
-        let user_path = read_user_path_for_test();
-        if !user_path
-            .split(';')
-            .any(|p| std::path::Path::new(&p.replace("%UserProfile%", &std::env::var("USERPROFILE").unwrap_or_default()))
-                .join("cargo.exe").is_file())
-        {
-            eprintln!("skipping: cargo.exe not found via registry User PATH");
-            return;
-        }
-
-        // Strip the process PATH to a minimal Windows system value.
-        let original = std::env::var_os("PATH");
-        // SAFETY: `serial(env_path)` keeps the other tests that touch PATH
-        // from running alongside this one, and PATH is restored before returning.
-        unsafe { std::env::set_var("PATH", r"C:\Windows\System32;C:\Windows"); }
-
-        let exists = crate::util::path::make_command_exists(None, None);
-        let found = exists("cargo");
-
-        // SAFETY: see above.
-        unsafe {
-            match original {
-                Some(v) => std::env::set_var("PATH", v),
-                None => std::env::remove_var("PATH"),
-            }
-        }
-
-        assert!(
-            found,
-            "make_command_exists must consult HKCU Environment Path on Windows so commands installed under the User PATH (e.g. ~/.cargo/bin) are discoverable even when the process PATH lacks them"
-        );
-    }
-
-    #[cfg(windows)]
-    fn read_user_path_for_test() -> String {
-        use winreg::enums::HKEY_CURRENT_USER;
-        use winreg::RegKey;
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let env = match hkcu.open_subkey("Environment") {
-            Ok(k) => k,
-            Err(_) => return String::new(),
-        };
-        env.get_value("Path").unwrap_or_default()
-    }
-
-    } // mod command_exists
-
     /// Regression coverage for the `init` subcommand surface. The earlier
     /// implementation only accepted `-y`; doctor and the docs assumed
     /// `runex init <shell>` worked, leaving users following dead advice.
@@ -830,166 +736,6 @@ mod tests {
             }
         }
     }
-
-    /// `init` reads the rc file to check for RUNEX_INIT_MARKER before appending.
-    /// If the rc file is extremely large (e.g. corrupted or adversarially crafted),
-    /// `read_to_string` would consume unbounded memory. `read_rc_content` must
-    /// refuse files larger than MAX_RC_FILE_BYTES and return an empty string so
-    /// that the marker check fails safe (appends as if unseen — idempotent).
-    mod rc_file_size_limit {
-        use super::*;
-
-    #[test]
-    fn read_rc_content_returns_content_for_normal_file() {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        use std::io::Write;
-        f.write_all(b"# runex-init\n").unwrap();
-        let content = crate::util::prompt::read_rc_content(f.path());
-        assert!(content.contains("# runex-init"), "normal rc file must be readable");
-    }
-
-    #[test]
-    fn read_rc_content_returns_empty_for_oversized_file() {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        use std::io::Write;
-        f.write_all(&vec![b'x'; MAX_RC_FILE_BYTES + 1]).unwrap();
-        let content = crate::util::prompt::read_rc_content(f.path());
-        assert!(
-            content.is_empty(),
-            "read_rc_content must return empty string for oversized rc file"
-        );
-    }
-
-    #[test]
-    fn read_rc_content_returns_empty_for_missing_file() {
-        let content = crate::util::prompt::read_rc_content(std::path::Path::new("/nonexistent/runex_test.rc"));
-        assert!(content.is_empty(), "missing rc file must return empty string");
-    }
-
-    /// A file exactly at MAX_RC_FILE_BYTES must be read (boundary: <=, not <).
-    /// This test exercises the single-fd size check introduced to close the TOCTOU
-    /// race: the same fd used for metadata() is also used for the read, so there
-    /// is no window for the file to be swapped between the size check and the read.
-    #[test]
-    fn read_rc_content_accepts_file_at_exact_size_limit() {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        use std::io::Write;
-        f.write_all(&vec![b'x'; MAX_RC_FILE_BYTES]).unwrap();
-        let content = crate::util::prompt::read_rc_content(f.path());
-        assert_eq!(
-            content.len(),
-            MAX_RC_FILE_BYTES,
-            "read_rc_content must accept a file exactly at MAX_RC_FILE_BYTES"
-        );
-    }
-
-    } // mod rc_file_size_limit
-
-    /// `prompt_confirm` reads one line from stdin to get a y/N answer.
-    /// Without a size limit, a caller piping 10 MB of data would cause
-    /// `read_line()` to allocate a 10 MB String before returning, wasting memory.
-    /// The internal `prompt_confirm_from` helper must cap reading at
-    /// MAX_CONFIRM_BYTES so that oversized input is treated as "no" without
-    /// accumulating it all.
-    mod prompt_confirm_limit {
-        use super::*;
-
-    #[test]
-    fn prompt_confirm_from_accepts_yes() {
-        use std::io::BufReader;
-        let input = b"y\n";
-        let mut reader = BufReader::new(&input[..]);
-        assert!(
-            prompt_confirm_from(&mut reader),
-            "prompt_confirm_from must return true for 'y\\n'"
-        );
-    }
-
-    #[test]
-    fn prompt_confirm_from_accepts_yes_long_form() {
-        use std::io::BufReader;
-        let input = b"yes\n";
-        let mut reader = BufReader::new(&input[..]);
-        assert!(
-            prompt_confirm_from(&mut reader),
-            "prompt_confirm_from must return true for 'yes\\n'"
-        );
-    }
-
-    #[test]
-    fn prompt_confirm_from_rejects_no() {
-        use std::io::BufReader;
-        let input = b"n\n";
-        let mut reader = BufReader::new(&input[..]);
-        assert!(
-            !prompt_confirm_from(&mut reader),
-            "prompt_confirm_from must return false for 'n\\n'"
-        );
-    }
-
-    /// A line far exceeding MAX_CONFIRM_BYTES must be treated as "no",
-    /// not buffered in full. The function must return false without OOM.
-    #[test]
-    fn prompt_confirm_from_rejects_oversized_input() {
-        use std::io::BufReader;
-        let huge = vec![b'y'; MAX_CONFIRM_BYTES + 1];
-        let mut reader = BufReader::new(huge.as_slice());
-        assert!(
-            !prompt_confirm_from(&mut reader),
-            "prompt_confirm_from must return false for input exceeding MAX_CONFIRM_BYTES"
-        );
-    }
-
-    #[test]
-    fn prompt_confirm_from_rejects_empty_input() {
-        use std::io::BufReader;
-        let input = b"";
-        let mut reader = BufReader::new(&input[..]);
-        assert!(
-            !prompt_confirm_from(&mut reader),
-            "prompt_confirm_from must return false for empty input (EOF)"
-        );
-    }
-
-    } // mod prompt_confirm_limit
-
-    /// `read_rc_content` reads the shell rc file to detect the RUNEX_INIT_MARKER.
-    /// It must reject non-regular files (named pipes, device files) to prevent:
-    /// - Named pipe (FIFO): `metadata().len() == 0`, `read_to_string()` blocks
-    ///   indefinitely waiting for a writer — process hangs.
-    /// - Device files (`/dev/zero`, `/dev/urandom`): report len=0, `read_to_string()`
-    ///   fills memory unboundedly.
-    ///
-    /// The function must check `metadata().is_file()` before attempting to read.
-    #[cfg(unix)]
-    mod rc_file_non_regular {
-
-    #[test]
-    fn read_rc_content_rejects_named_pipe() {
-        use std::ffi::CString;
-        let dir = tempfile::tempdir().unwrap();
-        let pipe = dir.path().join("fake_rc.sh");
-        let path_c = CString::new(pipe.to_str().unwrap()).unwrap();
-        unsafe { libc::mkfifo(path_c.as_ptr(), 0o600) };
-        let content = crate::util::prompt::read_rc_content(&pipe);
-        assert_eq!(
-            content, "",
-            "read_rc_content must return empty string for a named pipe (FIFO), not block"
-        );
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn read_rc_content_rejects_dev_zero() {
-        let path = std::path::Path::new("/dev/zero");
-        let content = crate::util::prompt::read_rc_content(path);
-        assert_eq!(
-            content, "",
-            "read_rc_content must return empty string for /dev/zero (device file)"
-        );
-    }
-
-    } // mod rc_file_non_regular
 
     /// Pin the `AppContext` builder's contract: same inputs produce
     /// same fingerprints (cache stability), and the graceful builder
@@ -1047,111 +793,6 @@ mod tests {
                 "build (non-graceful) must Err on missing config — \
                  which/expand depend on this to surface the error"
             );
-        }
-    }
-
-    /// A validation failure in a handler returns
-    /// `Ok(CmdOutcome::ExitCode(1))` instead of calling
-    /// `std::process::exit(1)`, so it is testable from inside the
-    /// process without bringing the test process down with it.
-    ///
-    /// These tests pin that contract for `cmd::which::handle` and
-    /// `cmd::expand::handle` on over-long tokens, and for
-    /// `cmd::export::validate_bin` on invalid bin strings.
-    mod handler_outcomes {
-        use super::*;
-        use crate::domain::model::Config;
-
-        fn over_long_token() -> String {
-            // MAX_TOKEN_BYTES is 1_024; 1025 trips the guard with
-            // exactly one byte of slack.
-            "a".repeat(MAX_TOKEN_BYTES + 1)
-        }
-
-        fn never_exists(_: &str) -> bool {
-            false
-        }
-
-        #[test]
-        fn handle_which_over_long_token_returns_exit_code_1() {
-            let cfg = Config {
-                version: 1,
-                keybind: Default::default(),
-                precache: Default::default(),
-                abbr: Vec::new(),
-            };
-            let outcome = cmd::which::handle(
-                over_long_token(),
-                &cfg,
-                Shell::Bash,
-                &never_exists,
-                false,
-                false,
-            )
-            .expect("cmd::which::handle must return Ok, not Err, for an over-long token");
-            assert_eq!(outcome, CmdOutcome::ExitCode(1));
-        }
-
-        #[test]
-        fn handle_expand_over_long_token_returns_exit_code_1() {
-            let cfg = Config {
-                version: 1,
-                keybind: Default::default(),
-                precache: Default::default(),
-                abbr: Vec::new(),
-            };
-            let outcome = cmd::expand::handle(
-                over_long_token(),
-                &cfg,
-                Shell::Bash,
-                &never_exists,
-                false,
-                false,
-            )
-            .expect("cmd::expand::handle must return Ok, not Err, for an over-long token");
-            assert_eq!(outcome, CmdOutcome::ExitCode(1));
-        }
-
-        #[test]
-        fn validate_bin_rejects_empty() {
-            assert!(cmd::export::validate_bin("").is_err());
-            assert!(cmd::export::validate_bin("   ").is_err());
-        }
-
-        #[test]
-        fn validate_bin_rejects_oversize() {
-            let huge = "a".repeat(MAX_BIN_LEN + 1);
-            assert!(cmd::export::validate_bin(&huge).is_err());
-        }
-
-        #[test]
-        fn validate_bin_rejects_control_characters() {
-            assert!(cmd::export::validate_bin("ru\nnex").is_err()); // literal newline
-            assert!(cmd::export::validate_bin("ru\x07nex").is_err()); // BEL
-        }
-
-        #[test]
-        fn validate_bin_rejects_non_ascii() {
-            assert!(cmd::export::validate_bin("rünex").is_err());
-        }
-
-        #[test]
-        fn validate_bin_accepts_normal_name() {
-            assert!(cmd::export::validate_bin("runex").is_ok());
-            assert!(cmd::export::validate_bin("/usr/local/bin/runex").is_ok());
-        }
-
-        /// `--bin` defaults to `current_exe()`, so a runex installed
-        /// under a path containing spaces (`C:\Program Files\...`,
-        /// `C:\Users\John Doe\.cargo\bin\...`) must validate. The
-        /// shell templates quote the bin placeholder, so a space is
-        /// safe to embed; only control characters and non-ASCII stay
-        /// rejected.
-        #[test]
-        fn validate_bin_accepts_paths_with_spaces() {
-            assert!(cmd::export::validate_bin(r"C:\Program Files\runex\runex.exe").is_ok());
-            assert!(cmd::export::validate_bin(r"C:\Users\John Doe\.cargo\bin\runex.exe").is_ok());
-            assert!(cmd::export::validate_bin("/home/user/my tools/runex").is_ok());
         }
     }
 

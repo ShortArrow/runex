@@ -117,3 +117,51 @@ pub(crate) fn handle(shell: String, bin: Option<String>, config_flag: Option<&Pa
     print!("{header}{body}");
     Ok(CmdOutcome::Ok)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cmd;
+
+    #[test]
+    fn validate_bin_rejects_empty() {
+        assert!(cmd::export::validate_bin("").is_err());
+        assert!(cmd::export::validate_bin("   ").is_err());
+    }
+
+    #[test]
+    fn validate_bin_rejects_oversize() {
+        let huge = "a".repeat(MAX_BIN_LEN + 1);
+        assert!(cmd::export::validate_bin(&huge).is_err());
+    }
+
+    #[test]
+    fn validate_bin_rejects_control_characters() {
+        assert!(cmd::export::validate_bin("ru\nnex").is_err()); // literal newline
+        assert!(cmd::export::validate_bin("ru\x07nex").is_err()); // BEL
+    }
+
+    #[test]
+    fn validate_bin_rejects_non_ascii() {
+        assert!(cmd::export::validate_bin("rünex").is_err());
+    }
+
+    #[test]
+    fn validate_bin_accepts_normal_name() {
+        assert!(cmd::export::validate_bin("runex").is_ok());
+        assert!(cmd::export::validate_bin("/usr/local/bin/runex").is_ok());
+    }
+
+    /// `--bin` defaults to `current_exe()`, so a runex installed
+    /// under a path containing spaces (`C:\Program Files\...`,
+    /// `C:\Users\John Doe\.cargo\bin\...`) must validate. The
+    /// shell templates quote the bin placeholder, so a space is
+    /// safe to embed; only control characters and non-ASCII stay
+    /// rejected.
+    #[test]
+    fn validate_bin_accepts_paths_with_spaces() {
+        assert!(cmd::export::validate_bin(r"C:\Program Files\runex\runex.exe").is_ok());
+        assert!(cmd::export::validate_bin(r"C:\Users\John Doe\.cargo\bin\runex.exe").is_ok());
+        assert!(cmd::export::validate_bin("/home/user/my tools/runex").is_ok());
+    }
+}

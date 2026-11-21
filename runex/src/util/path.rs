@@ -216,3 +216,93 @@ mod current_exe_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    mod command_exists {
+
+    #[test]
+    /// `cargo` is guaranteed to be on PATH in a Rust build environment.
+    fn make_command_exists_no_prepend_uses_which() {
+        let exists = crate::util::path::make_command_exists(None, None);
+        assert!(exists("cargo"));
+        assert!(!exists("__runex_fake_cmd_that_does_not_exist__"));
+    }
+
+    #[test]
+    fn make_command_exists_prepend_finds_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake_bin = dir.path().join("myfaketool");
+        std::fs::write(&fake_bin, b"").unwrap();
+        let exists = crate::util::path::make_command_exists(Some(dir.path()), None);
+        assert!(exists("myfaketool"));
+        assert!(!exists("__runex_other_fake__"));
+    }
+
+    /// On Windows, child cmd.exe processes spawned by clink's lua `io.popen`
+    /// inherit only a subset of the user's PATH (the User-scope PATH from the
+    /// registry is sometimes missing). A binary in `~/.cargo/bin` (which is
+    /// always in HKCU User PATH for a Rust developer machine, but isn't
+    /// in the system PATH) must still be discoverable by `command_exists`.
+    ///
+    /// This test simulates that environment: it strips PATH down to a minimal
+    /// system value and verifies that we can still find a known cargo-installed
+    /// binary by consulting the registry's User PATH.
+    #[test]
+    #[cfg(windows)]
+    #[serial_test::serial(env_path)]
+    fn make_command_exists_finds_user_path_binary_when_process_path_is_minimal() {
+        // `serial(env_path)` shares an exclusion group with the
+        // AppContext fingerprint stability test: both mutate / read
+        // $PATH and would otherwise produce flakes when run in
+        // parallel on Windows.
+
+        // Probe whether cargo is on the registry User PATH; if not, this test
+        // can't reliably assert anything (e.g. CI without cargo in user PATH).
+        let user_path = read_user_path_for_test();
+        if !user_path
+            .split(';')
+            .any(|p| std::path::Path::new(&p.replace("%UserProfile%", &std::env::var("USERPROFILE").unwrap_or_default()))
+                .join("cargo.exe").is_file())
+        {
+            eprintln!("skipping: cargo.exe not found via registry User PATH");
+            return;
+        }
+
+        // Strip the process PATH to a minimal Windows system value.
+        let original = std::env::var_os("PATH");
+        // SAFETY: `serial(env_path)` keeps the other tests that touch PATH
+        // from running alongside this one, and PATH is restored before returning.
+        unsafe { std::env::set_var("PATH", r"C:\Windows\System32;C:\Windows"); }
+
+        let exists = crate::util::path::make_command_exists(None, None);
+        let found = exists("cargo");
+
+        // SAFETY: see above.
+        unsafe {
+            match original {
+                Some(v) => std::env::set_var("PATH", v),
+                None => std::env::remove_var("PATH"),
+            }
+        }
+
+        assert!(
+            found,
+            "make_command_exists must consult HKCU Environment Path on Windows so commands installed under the User PATH (e.g. ~/.cargo/bin) are discoverable even when the process PATH lacks them"
+        );
+    }
+
+    #[cfg(windows)]
+    fn read_user_path_for_test() -> String {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let env = match hkcu.open_subkey("Environment") {
+            Ok(k) => k,
+            Err(_) => return String::new(),
+        };
+        env.get_value("Path").unwrap_or_default()
+    }
+
+    } // mod command_exists
+}
