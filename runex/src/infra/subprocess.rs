@@ -127,14 +127,20 @@ pub(crate) fn run_with_timeout(
 /// `timeout_secs` seconds and its output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`].
 /// Returns `None` if the child times out, exits with a non-zero status, or produces
 /// oversized output.
+///
+/// stdout is read on a separate thread so the deadline holds even while
+/// the child keeps the pipe open. On timeout only the direct child is
+/// killed; a grandchild that inherited the pipe keeps the reader thread
+/// blocked, and that thread is left behind rather than joined.
 #[cfg(not(unix))]
 pub(crate) fn run_with_timeout(
     program: &str,
     args: &[&str],
     env_path: Option<&str>,
-    _timeout_secs: u64,
+    timeout_secs: u64,
 ) -> Option<Vec<u8>> {
-    use std::io::Read;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
     let mut cmd = std::process::Command::new(program);
     cmd.args(args);
@@ -147,10 +153,29 @@ pub(crate) fn run_with_timeout(
 
     let mut child = cmd.spawn().ok()?;
     let stdout = child.stdout.take()?;
-    let mut buf = Vec::new();
-    let _ = stdout.take(MAX_SUBPROCESS_OUTPUT_BYTES as u64 + 1).read_to_end(&mut buf);
-    let status = child.wait().ok()?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(read_capped(stdout, MAX_SUBPROCESS_OUTPUT_BYTES));
+    });
 
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+
+    let buf = rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()?;
     if buf.len() > MAX_SUBPROCESS_OUTPUT_BYTES {
         return None;
     }
@@ -158,6 +183,16 @@ pub(crate) fn run_with_timeout(
         return None;
     }
     Some(buf)
+}
+
+/// Read `reader` to its end, or until one byte past `limit` so the
+/// caller can tell an oversized stream from one that fits exactly.
+#[cfg(not(unix))]
+fn read_capped(reader: impl std::io::Read, limit: usize) -> Vec<u8> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    let _ = reader.take(limit as u64 + 1).read_to_end(&mut buf);
+    buf
 }
 
 #[cfg(all(test, unix))]
@@ -195,5 +230,35 @@ mod tests {
             result.is_none(),
             "run_with_timeout must return None when output exceeds MAX_SUBPROCESS_OUTPUT_BYTES"
         );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// A child that outlives the deadline must not hold the caller:
+    /// `runex doctor` spawns pwsh through this runner, and a pwsh that
+    /// hangs must cost the timeout, not the whole run. `ping -n 30`
+    /// is a real executable that runs for about 29 seconds.
+    #[test]
+    fn run_with_timeout_returns_none_when_the_child_outlives_the_deadline() {
+        let start = std::time::Instant::now();
+        let result = run_with_timeout("ping", &["-n", "30", "127.0.0.1"], None, 1);
+        let elapsed = start.elapsed();
+
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "run_with_timeout must return near its 1 s deadline; took {elapsed:?}"
+        );
+        assert!(result.is_none(), "a timed-out child must yield None");
+    }
+
+    /// A child that finishes in time still has its stdout returned.
+    #[test]
+    fn run_with_timeout_returns_stdout_of_a_child_that_exits_in_time() {
+        let result = run_with_timeout("cmd", &["/C", "echo runex"], None, 5);
+        let stdout = String::from_utf8(result.expect("cmd must exit in time")).unwrap();
+        assert_eq!(stdout.trim(), "runex");
     }
 }

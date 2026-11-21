@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error drop a carriage return that does not end a CRLF line, so text
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
+- `runex doctor` on Windows stops waiting for `pwsh` after five
+  seconds, as it already did on Linux and macOS, and reports no pwsh
+  alias conflicts for that run. A `pwsh` that hung kept `doctor` from
+  returning.
 
 ### Docs
 
