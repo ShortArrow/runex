@@ -20,7 +20,7 @@
 //! Each external command runs through `infra::subprocess::run_capped`
 //! with a 500 ms deadline, so a hung `xclip` against a missing X server
 //! doesn't block the runex hook indefinitely, and its stdout is read
-//! while it runs and cut off at [`MAX_PROVIDER_OUTPUT_BYTES`].
+//! while it runs and cut off at `MAX_PROVIDER_OUTPUT_BYTES`.
 //!
 //! Empty clipboard returns `Ok(String::new())` rather than an error
 //! variant — the cmd-side handler emits empty stdout, the nu binding
