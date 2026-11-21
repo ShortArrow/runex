@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cmd::format`.
 - CI builds the API docs, private items included, on Linux, macOS and
   Windows, and fails on a doc link to an item that does not exist.
+- The subprocess runner with a timeout and an output cap moved to
+  `infra::subprocess`, and the tests that sat in `main.rs` moved next
+  to the code they test.
 
 ## [0.1.21] - 2026-10-20
 
