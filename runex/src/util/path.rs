@@ -3,14 +3,13 @@
 //!
 //! Two variants for the same logic:
 //! * [`make_command_exists`] borrows `path_prepend` for `'a` — used
-//!   by tests that pin per-call lifetimes and don't want the closure
-//!   to take ownership.
+//!   by handlers and tests that already hold a `&Path`.
 //! * [`make_command_exists_owned`] owns its inputs so the closure is
 //!   `'static`-bounded, which is what [`crate::AppContext`] needs to
 //!   carry it around without lifetime parameters.
 //!
-//! Both share identical command-resolution semantics behind two
-//! thin signatures.
+//! The borrowing variant copies the path and delegates, so both
+//! resolve commands the same way.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -61,68 +60,12 @@ pub(crate) fn make_command_exists<'a>(
     path_prepend: Option<&'a Path>,
     hint: Option<HashMap<String, bool>>,
 ) -> impl Fn(&str) -> bool + 'a {
-    let cache = std::cell::RefCell::new(HashMap::<String, bool>::new());
-    #[cfg(windows)]
-    let effective_path = crate::infra::win_path::effective_search_path();
-
-    move |cmd: &str| -> bool {
-        if cmd.contains('/') || cmd.contains('\\') || cmd.contains(':') {
-            return false;
-        }
-
-        if let Some(&cached) = cache.borrow().get(cmd) {
-            return cached;
-        }
-
-        if let Some(ref h) = hint
-            && let Some(&cached) = h.get(cmd)
-                && cached {
-                    cache.borrow_mut().insert(cmd.to_owned(), true);
-                    return true;
-                }
-
-        let live_check = |c: &str| -> bool {
-            #[cfg(windows)]
-            {
-                let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-                which::which_in(c, Some(&effective_path.combined), &cwd).is_ok()
-            }
-            #[cfg(not(windows))]
-            {
-                which::which(c).is_ok()
-            }
-        };
-
-        let exists = if let Some(dir) = path_prepend {
-            if dir.join(cmd).is_file() {
-                true
-            } else {
-                #[cfg(windows)]
-                {
-                    if dir.join(format!("{cmd}.exe")).is_file() {
-                        true
-                    } else {
-                        live_check(cmd)
-                    }
-                }
-                #[cfg(not(windows))]
-                {
-                    live_check(cmd)
-                }
-            }
-        } else {
-            live_check(cmd)
-        };
-
-        cache.borrow_mut().insert(cmd.to_owned(), exists);
-        exists
-    }
+    make_command_exists_owned(path_prepend.map(Path::to_path_buf), hint)
 }
 
-/// Owning variant of [`make_command_exists`]. The non-owning version
-/// is still used by tests that pin per-call lifetimes; this version
-/// exists so [`crate::AppContext`] can hold a `'static`-bounded
-/// closure.
+/// Owning variant of [`make_command_exists`], with the same semantics.
+/// It exists so [`crate::AppContext`] can hold a `'static`-bounded
+/// closure; the borrowing variant delegates to it.
 pub(crate) fn make_command_exists_owned(
     path_prepend: Option<PathBuf>,
     hint: Option<HashMap<String, bool>>,
