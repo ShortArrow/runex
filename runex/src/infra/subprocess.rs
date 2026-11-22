@@ -4,9 +4,9 @@
 use std::time::Duration;
 
 /// Maximum bytes read from a subprocess's stdout.
-/// Prevents a misbehaving or malicious shell from causing unbounded heap
-/// allocation during alias enumeration (e.g., outputting /dev/zero data within
-/// the timeout window).  Output exceeding this limit is treated as invalid and
+/// Keeps a shell that prints without end (a looping profile, for example)
+/// from growing the heap without bound during alias enumeration within the
+/// timeout window.  Output exceeding this limit is treated as invalid and
 /// an empty alias map is returned.
 pub(crate) const MAX_SUBPROCESS_OUTPUT_BYTES: usize = 4 * 1024 * 1024; // 4 MB
 

@@ -26,8 +26,9 @@ pub(crate) const MAX_ALIAS_KEY_BYTES: usize = 1_024;
 
 /// Seconds to wait for a shell subprocess (bash/pwsh) to produce alias output.
 /// If the subprocess does not exit within this deadline it is killed and an
-/// empty alias map is returned.  Prevents a malicious `bash` or `pwsh` on PATH
-/// from hanging `runex doctor` indefinitely.
+/// empty alias map is returned, so a shell that stalls (a slow antivirus
+/// scan, a profile waiting for input, a broken install) cannot hang
+/// `runex doctor`.
 pub(crate) const ALIAS_SUBPROCESS_TIMEOUT_SECS: u64 = 5;
 
 /// Truncate `s` to at most `max_bytes`, always on a UTF-8 char boundary.
@@ -334,14 +335,14 @@ mod tests {
 
     /// Subprocess-level DoS limits: timeout and stdout size cap.
     ///
-    /// A malicious or misbehaving shell binary on PATH must not cause alias
-    /// loading to hang or exhaust memory. These tests cover both the per-process
+    /// A shell that stalls or prints far more than an alias list must not
+    /// cause alias loading to hang or exhaust memory. These tests cover both the per-process
     /// timeout and the maximum output size guard.
     #[cfg(unix)]
     mod subprocess {
         use super::*;
 
-    /// A malicious `bash` on PATH that sleeps forever must not cause
+    /// A `bash` on PATH that never exits must not cause
     /// `load_bash_aliases` to hang indefinitely. The function must return
     /// within ALIAS_SUBPROCESS_TIMEOUT_SECS + a small margin.
     #[test]
@@ -371,7 +372,7 @@ mod tests {
         let _ = result;
     }
 
-    /// A malicious `pwsh` on PATH that sleeps forever must not cause
+    /// A `pwsh` on PATH that never exits must not cause
     /// load_pwsh_aliases to hang indefinitely.
     #[test]
     #[cfg(unix)]

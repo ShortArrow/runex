@@ -12,9 +12,11 @@ pub(crate) const CACHE_ENV_VAR: &str = "RUNEX_CMD_CACHE_V1";
 /// Current cache format version.
 const CACHE_VERSION: u32 = 1;
 
-/// Maximum byte length of the raw JSON env var value. Prevents memory/CPU DoS
-/// from a maliciously large `RUNEX_CMD_CACHE_V1`. 256 KiB is generous for any
-/// realistic config (10 000 rules × ~25 bytes/entry ≈ 250 KB).
+/// Maximum byte length of the raw JSON env var value. Bounds the parse cost
+/// when `RUNEX_CMD_CACHE_V1` holds something other than a cache runex wrote
+/// (a corrupted or hand-edited value); whoever can set it can already change
+/// the user's environment. 256 KiB is generous for any realistic config
+/// (10 000 rules × ~25 bytes/entry ≈ 250 KB).
 const MAX_CACHE_BYTES: usize = 256 * 1024;
 
 /// Maximum number of entries in the `commands` map. Mirrors `MAX_ABBR_RULES`
