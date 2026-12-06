@@ -741,9 +741,9 @@ mod tests {
     #[serial_test::serial(env_path)]
     fn make_command_exists_finds_user_path_binary_when_process_path_is_minimal() {
         // `serial(env_path)` shares an exclusion group with the
-        // AppContext fingerprint stability test: both mutate / read
-        // $PATH and would otherwise produce flakes when run in
-        // parallel on Windows.
+        // precache fingerprint tests in `mod app_context`: this test
+        // mutates $PATH, they read it, and they would otherwise
+        // produce flakes when run in parallel on Windows.
 
         // Probe whether cargo is on the registry User PATH; if not, this test
         // can't reliably assert anything (e.g. CI without cargo in user PATH).
@@ -998,9 +998,10 @@ mod tests {
 
     } // mod rc_file_non_regular
 
-    /// Pin the `AppContext` builder's contract: same inputs produce
-    /// same fingerprints (cache stability), and the graceful builder
-    /// survives a missing config.
+    /// Pin the `AppContext` builders' contract: the precache
+    /// fingerprint is stable for the same inputs, a built context
+    /// finds the precache written for its shell, the strict builder
+    /// fails on a missing config and the graceful one survives it.
     mod app_context {
         use super::*;
         use std::io::Write;
@@ -1014,7 +1015,7 @@ mod tests {
 
         #[test]
         #[cfg_attr(windows, serial_test::serial(env_path))]
-        fn build_returns_same_fingerprint_for_identical_args() {
+        fn precache_fingerprint_is_same_for_identical_args() {
             // The fingerprint depends on $PATH (via
             // `compute_precache_fingerprint`). The Windows-only
             // `make_command_exists_finds_user_path_binary_…` test
@@ -1023,14 +1024,38 @@ mod tests {
             // runner and the fingerprints diverge. Linux has no
             // equivalent mutator so the gating is Windows-only.
             let cfg = write_minimal_config("version = 1\n");
-            let a = AppContext::build(Some(cfg.path()), Some("bash"), None, true)
-                .expect("build must succeed for a valid config");
-            let b = AppContext::build(Some(cfg.path()), Some("bash"), None, true)
-                .expect("build must succeed twice");
+            let a = compute_precache_fingerprint(cfg.path(), "bash");
+            let b = compute_precache_fingerprint(cfg.path(), "bash");
             assert_eq!(
-                a.fingerprint, b.fingerprint,
-                "two builds with the same inputs must produce the same fingerprint, \
-                 otherwise on-disk precache hits would alternate between calls"
+                a, b,
+                "the same inputs must produce the same fingerprint, \
+                 otherwise precache hits would alternate between calls"
+            );
+        }
+
+        /// `runex precache --shell pwsh` keys the cache on the
+        /// lowercase shell name; a context built for `pwsh` must
+        /// derive the same key, or every precache lookup misses and
+        /// each keystroke falls back to a live PATH search.
+        #[test]
+        #[cfg_attr(windows, serial_test::serial(env_path))]
+        fn build_finds_the_precache_written_for_its_shell() {
+            let cfg = write_minimal_config("version = 1\n");
+            let probe = "runex-precache-probe-not-on-path";
+            let fingerprint = compute_precache_fingerprint(cfg.path(), "pwsh");
+            let json = format!(
+                r#"{{"v":1,"fingerprint":"{fingerprint}","commands":{{"{probe}":true}}}}"#
+            );
+            // SAFETY: no other test sets or reads this variable
+            // expecting a value of its own; a context built while it
+            // is set finds a fingerprint that does not match its own.
+            unsafe { std::env::set_var(crate::app::precache::CACHE_ENV_VAR, &json) };
+            let ctx = AppContext::build(Some(cfg.path()), Some("pwsh"), None, true);
+            unsafe { std::env::remove_var(crate::app::precache::CACHE_ENV_VAR) };
+            let ctx = ctx.expect("build must succeed for a valid config");
+            assert!(
+                (ctx.command_exists)(probe),
+                "a context built for pwsh must read the precache keyed on \"pwsh\""
             );
         }
 
