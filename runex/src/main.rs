@@ -365,22 +365,12 @@ pub(crate) fn compute_precache_fingerprint(config_path: &Path, shell: &str) -> S
 /// the underlying closure owns its `path_prepend` so the context
 /// has no lifetime parameter.
 pub(crate) struct AppContext {
-    /// Path actually loaded. No handler reads it, hence
-    /// `allow(dead_code)`.
-    #[allow(dead_code)]
-    pub(crate) config_path: PathBuf,
     pub(crate) config: Config,
     /// `None` only when `--shell` was omitted *and* the command is
     /// shell-agnostic (e.g. `list` shows all shells). Most handlers
     /// fall back to `Shell::Bash` themselves; `AppContext` keeps the
     /// raw `Option` so each handler can decide.
     pub(crate) shell: Option<Shell>,
-    /// Stable digest of `(config_path, shell)`. Threaded through to
-    /// the precache layer for cache-key isolation; not read after
-    /// construction in this file but kept on the struct for
-    /// completeness of the context shape.
-    #[allow(dead_code)]
-    pub(crate) fingerprint: String,
     pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
 }
 
@@ -409,8 +399,8 @@ impl AppContext {
     /// surface the error themselves rather than abort. Returns the
     /// parse-error message in `parse_error` when applicable.
     ///
-    /// `OptionalContext` is the same shape as `AppContext` but with
-    /// `Option<Config>` so the caller can branch on absence.
+    /// `OptionalContext` holds `Option<Config>` so the caller can
+    /// branch on absence.
     pub(crate) fn build_optional(
         config_flag: Option<&Path>,
         shell_flag: Option<&str>,
@@ -436,8 +426,6 @@ impl AppContext {
             config_path,
             config: config_opt,
             parse_error,
-            shell,
-            fingerprint,
             command_exists,
         }
     }
@@ -464,28 +452,20 @@ impl AppContext {
             hint,
         ));
         Ok(Self {
-            config_path,
             config,
             shell,
-            fingerprint,
             command_exists,
         })
     }
 }
 
-/// Same fields as [`AppContext`] but `config` is optional and a
-/// `parse_error` is carried forward — used by commands that must
-/// survive a missing or broken config (`hook`, `doctor`).
+/// Context for commands that must survive a missing or broken config
+/// (`hook`, `doctor`): `config` is optional, and the path tried and
+/// the load error are carried forward for `doctor` to report.
 pub(crate) struct OptionalContext {
-    #[allow(dead_code)]
     pub(crate) config_path: PathBuf,
     pub(crate) config: Option<Config>,
-    #[allow(dead_code)]
     pub(crate) parse_error: Option<String>,
-    #[allow(dead_code)]
-    pub(crate) shell: Option<Shell>,
-    #[allow(dead_code)]
-    pub(crate) fingerprint: String,
     pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
 }
 
@@ -741,9 +721,9 @@ mod tests {
     #[serial_test::serial(env_path)]
     fn make_command_exists_finds_user_path_binary_when_process_path_is_minimal() {
         // `serial(env_path)` shares an exclusion group with the
-        // AppContext fingerprint stability test: both mutate / read
-        // $PATH and would otherwise produce flakes when run in
-        // parallel on Windows.
+        // precache fingerprint tests in `mod app_context`: this test
+        // mutates $PATH, they read it, and they would otherwise
+        // produce flakes when run in parallel on Windows.
 
         // Probe whether cargo is on the registry User PATH; if not, this test
         // can't reliably assert anything (e.g. CI without cargo in user PATH).
@@ -998,9 +978,10 @@ mod tests {
 
     } // mod rc_file_non_regular
 
-    /// Pin the `AppContext` builder's contract: same inputs produce
-    /// same fingerprints (cache stability), and the graceful builder
-    /// survives a missing config.
+    /// Pin the `AppContext` builders' contract: the precache
+    /// fingerprint is stable for the same inputs, a built context
+    /// finds the precache written for its shell, the strict builder
+    /// fails on a missing config and the graceful one survives it.
     mod app_context {
         use super::*;
         use std::io::Write;
@@ -1014,7 +995,7 @@ mod tests {
 
         #[test]
         #[cfg_attr(windows, serial_test::serial(env_path))]
-        fn build_returns_same_fingerprint_for_identical_args() {
+        fn precache_fingerprint_is_same_for_identical_args() {
             // The fingerprint depends on $PATH (via
             // `compute_precache_fingerprint`). The Windows-only
             // `make_command_exists_finds_user_path_binary_…` test
@@ -1023,14 +1004,72 @@ mod tests {
             // runner and the fingerprints diverge. Linux has no
             // equivalent mutator so the gating is Windows-only.
             let cfg = write_minimal_config("version = 1\n");
-            let a = AppContext::build(Some(cfg.path()), Some("bash"), None, true)
-                .expect("build must succeed for a valid config");
-            let b = AppContext::build(Some(cfg.path()), Some("bash"), None, true)
-                .expect("build must succeed twice");
+            let a = compute_precache_fingerprint(cfg.path(), "bash");
+            let b = compute_precache_fingerprint(cfg.path(), "bash");
             assert_eq!(
-                a.fingerprint, b.fingerprint,
-                "two builds with the same inputs must produce the same fingerprint, \
-                 otherwise on-disk precache hits would alternate between calls"
+                a, b,
+                "the same inputs must produce the same fingerprint, \
+                 otherwise precache hits would alternate between calls"
+            );
+        }
+
+        /// A command name that is on no PATH, so `command_exists`
+        /// reports it only when it reads the precache.
+        const PRECACHE_PROBE: &str = "runex-precache-probe-not-on-path";
+
+        /// Run `build` with `RUNEX_CMD_CACHE_V1` holding a precache
+        /// keyed on `shell` for `config` that lists `PRECACHE_PROBE`,
+        /// and clear the variable before returning.
+        ///
+        /// Callers hold the `precache_env` lock: only they set this
+        /// variable. The other tests in this process that build a
+        /// context build it for bash, while every caller here keys
+        /// on pwsh, and the shell name is part of the fingerprint.
+        fn with_pwsh_precache<T>(config: &Path, build: impl FnOnce() -> T) -> T {
+            let fingerprint = compute_precache_fingerprint(config, "pwsh");
+            let json = format!(
+                r#"{{"v":1,"fingerprint":"{fingerprint}","commands":{{"{PRECACHE_PROBE}":true}}}}"#
+            );
+            // SAFETY: see the lock and the shells named above.
+            unsafe { std::env::set_var(crate::app::precache::CACHE_ENV_VAR, &json) };
+            let built = build();
+            unsafe { std::env::remove_var(crate::app::precache::CACHE_ENV_VAR) };
+            built
+        }
+
+        /// `runex precache --shell pwsh` keys the cache on the
+        /// lowercase shell name; a context built for `pwsh` must
+        /// derive the same key, or every precache lookup misses and
+        /// each keystroke falls back to a live PATH search.
+        #[test]
+        #[cfg_attr(windows, serial_test::serial(env_path, precache_env))]
+        #[cfg_attr(not(windows), serial_test::serial(precache_env))]
+        fn build_finds_the_precache_written_for_its_shell() {
+            let cfg = write_minimal_config("version = 1\n");
+            let ctx = with_pwsh_precache(cfg.path(), || {
+                AppContext::build(Some(cfg.path()), Some("pwsh"), None, true)
+            });
+            let ctx = ctx.expect("build must succeed for a valid config");
+            assert!(
+                (ctx.command_exists)(PRECACHE_PROBE),
+                "a context built for pwsh must read the precache keyed on \"pwsh\""
+            );
+        }
+
+        /// `hook` builds its context with `build_optional`, which
+        /// derives the key on its own path; it must match the one
+        /// `runex precache --shell pwsh` wrote.
+        #[test]
+        #[cfg_attr(windows, serial_test::serial(env_path, precache_env))]
+        #[cfg_attr(not(windows), serial_test::serial(precache_env))]
+        fn build_optional_finds_the_precache_written_for_its_shell() {
+            let cfg = write_minimal_config("version = 1\n");
+            let ctx = with_pwsh_precache(cfg.path(), || {
+                AppContext::build_optional(Some(cfg.path()), Some("pwsh"), None, true)
+            });
+            assert!(
+                (ctx.command_exists)(PRECACHE_PROBE),
+                "a graceful context built for pwsh must read the precache keyed on \"pwsh\""
             );
         }
 

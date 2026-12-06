@@ -76,7 +76,6 @@ pub(crate) fn handle(
         config,
         parse_error,
         command_exists,
-        ..
     } = ctx;
     let spinner = Spinner::start("Checking environment...");
     // Build informational env-info that doctor renders alongside the
