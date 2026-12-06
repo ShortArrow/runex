@@ -1013,29 +1013,63 @@ mod tests {
             );
         }
 
+        /// A command name that is on no PATH, so `command_exists`
+        /// reports it only when it reads the precache.
+        const PRECACHE_PROBE: &str = "runex-precache-probe-not-on-path";
+
+        /// Run `build` with `RUNEX_CMD_CACHE_V1` holding a precache
+        /// keyed on `shell` for `config` that lists `PRECACHE_PROBE`,
+        /// and clear the variable before returning.
+        ///
+        /// Callers hold the `precache_env` lock: only they set this
+        /// variable. The other tests in this process that build a
+        /// context build it for bash, while every caller here keys
+        /// on pwsh, and the shell name is part of the fingerprint.
+        fn with_pwsh_precache<T>(config: &Path, build: impl FnOnce() -> T) -> T {
+            let fingerprint = compute_precache_fingerprint(config, "pwsh");
+            let json = format!(
+                r#"{{"v":1,"fingerprint":"{fingerprint}","commands":{{"{PRECACHE_PROBE}":true}}}}"#
+            );
+            // SAFETY: see the lock and the shells named above.
+            unsafe { std::env::set_var(crate::app::precache::CACHE_ENV_VAR, &json) };
+            let built = build();
+            unsafe { std::env::remove_var(crate::app::precache::CACHE_ENV_VAR) };
+            built
+        }
+
         /// `runex precache --shell pwsh` keys the cache on the
         /// lowercase shell name; a context built for `pwsh` must
         /// derive the same key, or every precache lookup misses and
         /// each keystroke falls back to a live PATH search.
         #[test]
-        #[cfg_attr(windows, serial_test::serial(env_path))]
+        #[cfg_attr(windows, serial_test::serial(env_path, precache_env))]
+        #[cfg_attr(not(windows), serial_test::serial(precache_env))]
         fn build_finds_the_precache_written_for_its_shell() {
             let cfg = write_minimal_config("version = 1\n");
-            let probe = "runex-precache-probe-not-on-path";
-            let fingerprint = compute_precache_fingerprint(cfg.path(), "pwsh");
-            let json = format!(
-                r#"{{"v":1,"fingerprint":"{fingerprint}","commands":{{"{probe}":true}}}}"#
-            );
-            // SAFETY: no other test sets or reads this variable
-            // expecting a value of its own; a context built while it
-            // is set finds a fingerprint that does not match its own.
-            unsafe { std::env::set_var(crate::app::precache::CACHE_ENV_VAR, &json) };
-            let ctx = AppContext::build(Some(cfg.path()), Some("pwsh"), None, true);
-            unsafe { std::env::remove_var(crate::app::precache::CACHE_ENV_VAR) };
+            let ctx = with_pwsh_precache(cfg.path(), || {
+                AppContext::build(Some(cfg.path()), Some("pwsh"), None, true)
+            });
             let ctx = ctx.expect("build must succeed for a valid config");
             assert!(
-                (ctx.command_exists)(probe),
+                (ctx.command_exists)(PRECACHE_PROBE),
                 "a context built for pwsh must read the precache keyed on \"pwsh\""
+            );
+        }
+
+        /// `hook` builds its context with `build_optional`, which
+        /// derives the key on its own path; it must match the one
+        /// `runex precache --shell pwsh` wrote.
+        #[test]
+        #[cfg_attr(windows, serial_test::serial(env_path, precache_env))]
+        #[cfg_attr(not(windows), serial_test::serial(precache_env))]
+        fn build_optional_finds_the_precache_written_for_its_shell() {
+            let cfg = write_minimal_config("version = 1\n");
+            let ctx = with_pwsh_precache(cfg.path(), || {
+                AppContext::build_optional(Some(cfg.path()), Some("pwsh"), None, true)
+            });
+            assert!(
+                (ctx.command_exists)(PRECACHE_PROBE),
+                "a graceful context built for pwsh must read the precache keyed on \"pwsh\""
             );
         }
 
