@@ -365,22 +365,12 @@ pub(crate) fn compute_precache_fingerprint(config_path: &Path, shell: &str) -> S
 /// the underlying closure owns its `path_prepend` so the context
 /// has no lifetime parameter.
 pub(crate) struct AppContext {
-    /// Path actually loaded. No handler reads it, hence
-    /// `allow(dead_code)`.
-    #[allow(dead_code)]
-    pub(crate) config_path: PathBuf,
     pub(crate) config: Config,
     /// `None` only when `--shell` was omitted *and* the command is
     /// shell-agnostic (e.g. `list` shows all shells). Most handlers
     /// fall back to `Shell::Bash` themselves; `AppContext` keeps the
     /// raw `Option` so each handler can decide.
     pub(crate) shell: Option<Shell>,
-    /// Stable digest of `(config_path, shell)`. Threaded through to
-    /// the precache layer for cache-key isolation; not read after
-    /// construction in this file but kept on the struct for
-    /// completeness of the context shape.
-    #[allow(dead_code)]
-    pub(crate) fingerprint: String,
     pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
 }
 
@@ -409,8 +399,8 @@ impl AppContext {
     /// surface the error themselves rather than abort. Returns the
     /// parse-error message in `parse_error` when applicable.
     ///
-    /// `OptionalContext` is the same shape as `AppContext` but with
-    /// `Option<Config>` so the caller can branch on absence.
+    /// `OptionalContext` holds `Option<Config>` so the caller can
+    /// branch on absence.
     pub(crate) fn build_optional(
         config_flag: Option<&Path>,
         shell_flag: Option<&str>,
@@ -436,8 +426,6 @@ impl AppContext {
             config_path,
             config: config_opt,
             parse_error,
-            shell,
-            fingerprint,
             command_exists,
         }
     }
@@ -464,28 +452,20 @@ impl AppContext {
             hint,
         ));
         Ok(Self {
-            config_path,
             config,
             shell,
-            fingerprint,
             command_exists,
         })
     }
 }
 
-/// Same fields as [`AppContext`] but `config` is optional and a
-/// `parse_error` is carried forward — used by commands that must
-/// survive a missing or broken config (`hook`, `doctor`).
+/// Context for commands that must survive a missing or broken config
+/// (`hook`, `doctor`): `config` is optional, and the path tried and
+/// the load error are carried forward for `doctor` to report.
 pub(crate) struct OptionalContext {
-    #[allow(dead_code)]
     pub(crate) config_path: PathBuf,
     pub(crate) config: Option<Config>,
-    #[allow(dead_code)]
     pub(crate) parse_error: Option<String>,
-    #[allow(dead_code)]
-    pub(crate) shell: Option<Shell>,
-    #[allow(dead_code)]
-    pub(crate) fingerprint: String,
     pub(crate) command_exists: Box<dyn Fn(&str) -> bool>,
 }
 
