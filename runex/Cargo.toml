@@ -22,47 +22,47 @@ path = "src/main.rs"
 # crate-root docstring for the layering contract.
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-which = "7"
-toml = "0.8"
-toml_edit = "0.22"
-dirs = "6"
-thiserror = "2"
+clap = { version = "4.6.7", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+which = "7.0.3"
+toml = "0.8.23"
+toml_edit = "0.22.27"
+dirs = "6.0.0"
+thiserror = "2.0.20"
 # Engine for `match = "regex"` keys (issue #20). Chosen over `regex`
 # for its small binary and compile-time footprint; the price is
 # ASCII-only Unicode classes.
-regex-lite = "0.1"
+regex-lite = "0.1.9"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = "0.2.189"
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.55"
+winreg = "0.55.0"
 # Microsoft-published auto-generated FFI bindings. Used by
 # `infra::clipboard` to call the Win32 clipboard API directly
 # (OpenClipboard / GetClipboardData(CF_UNICODETEXT) / GlobalLock).
 # Lighter than `winapi` and MIT/Apache-licensed; selected over
 # `arboard` to keep the dependency tree minimal.
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.59.0", features = [
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_Foundation",
 ] }
 
 [dev-dependencies]
-tempfile = "3"
-base64 = "0.22"
+tempfile = "3.27.0"
+base64 = "0.22.1"
 # `serial_test` is needed for tests that mutate process-global state
 # ($PATH on Windows). Without it, the multi-threaded test runner can
 # interleave a $PATH-mutating test with a $PATH-reading test and
 # produce non-deterministic failures.
-serial_test = "3"
+serial_test = "3.5.0"
 
 # PTY-driven keystroke tests for the bash integration. Linux only;
 # the only consumer is `runex/tests/bash_pty_integration.rs`. expectrl
 # 0.7 ships a Windows backend via ConPTY but it is unstable, so we
 # gate the dependency to unix targets to keep Windows builds lean.
 [target.'cfg(unix)'.dev-dependencies]
-expectrl = "0.7"
+expectrl = "0.7.1"
