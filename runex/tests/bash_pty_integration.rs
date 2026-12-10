@@ -95,3 +95,30 @@ fn space_expands_a_line_that_starts_with_a_dash() {
         .expect_regex(r"EXPANDED")
         .expect("bash should have expanded -n<Space> to `echo EXPANDED`");
 }
+
+/// A key that is also a shell alias still expands: the Space binding
+/// rewrites the line in readline, and bash looks at aliases only when
+/// it parses the finished line. The alias prints `ALIASED`, written in
+/// two quoted halves so the word appears only if the alias runs.
+#[test]
+fn space_expands_a_key_that_is_also_an_alias() {
+    if !bash4_available() {
+        eprintln!("skipping: bash 4+ not available");
+        return;
+    }
+    let config = write_simple_config("ls", "echo EXPANDED");
+    let mut session = PtySession::spawn(PtyShell::Bash, runex_bin_str(), config.path())
+        .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
+
+    session.send_line("alias ls='echo ALI''ASED'");
+    session.send("ls ");
+    session.send_line("");
+
+    session
+        .expect_regex(r"EXPANDED")
+        .expect("`ls<Space>` should expand although `ls` is an alias");
+    assert!(
+        !session.saw("ALIASED"),
+        "the line was rewritten before bash could apply the alias"
+    );
+}
