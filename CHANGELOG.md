@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
 - `runex doctor --strict` accepts `[keybind.paste_intercept]`. It
-  reported the table as an unknown field, with a "did you mean" for a
-  setting the reference documents.
+  reported the table, which the reference documents, as an unknown
+  field.
 
 ### Docs
 
