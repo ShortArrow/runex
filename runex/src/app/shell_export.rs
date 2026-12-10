@@ -613,6 +613,26 @@ mod tests {
         assert!(!clink.contains("rl.setbinding"), "clink must bind no trigger:\n{clink}");
     }
 
+    /// Text placed into one shell's script keeps another shell's
+    /// placeholder literally; only the exported shell's placeholders
+    /// are filled.
+    #[test]
+    fn another_shells_placeholder_in_bin_stays_literal() {
+        for (shell, bin) in [
+            (Shell::Bash, "x{ZSH_BIN}"),
+            (Shell::Zsh, "x{PWSH_BIN}"),
+            (Shell::Clink, "x{NU_BIN}"),
+            (Shell::Pwsh, "x{NU_BIN}"),
+        ] {
+            let plain = export_script(shell, "runexbin", None);
+            assert_eq!(
+                export_script(shell, bin, None),
+                plain.replace("runexbin", bin),
+                "{shell:?} must place {bin:?} exactly where a plain bin goes"
+            );
+        }
+    }
+
     #[test]
     fn nu_shift_space_trigger_exports_without_building_other_shells_chords() {
         let s = export_script(
