@@ -63,6 +63,8 @@ clink の置き場所は環境変数 `RUNEX_CLINK_LUA_PATH` で変更できま�
 | nu | nushell の設定ディレクトリにある `env.nu`（下の説明を参照） | `const __runex_integration = if ('<cache>' \| path exists) { '<cache>' } else { null }; source $__runex_integration` |
 | clink | なし。clink はスクリプトディレクトリ内の `.lua` をすべて読み込む | なし |
 
+Windows では、この表の `~` は `HOME` の値に関係なく、ユーザープロファイルのフォルダ `%USERPROFILE%` です。次の 2 つの環境では、シェルが読むファイルと runex が書くファイルが別になります。`HOME` を別の場所に向けた Git Bash や zsh は、そちらの rc ファイルを読みます。ドキュメントフォルダを OneDrive などに移した PowerShell は、`$PROFILE` が表示するプロファイルを読みます。どちらの場合も、ブロックをシェルが読むファイルに写してください。
+
 nushell の設定ディレクトリは、`$nu.default-config-dir` が表示する場所です。`XDG_CONFIG_HOME` が絶対パスなら `$XDG_CONFIG_HOME/nushell`、そうでなければ Windows では `%APPDATA%\nushell`、macOS では `~/Library/Application Support/nushell`、それ以外では `~/.config/nushell` です。runex 0.1.21 以前は、`XDG_CONFIG_HOME` が無いとき、どの環境でも `~/.config/nushell/env.nu` に書いていました。このファイルを、Windows と macOS の nushell は読み込みません。そこに runex の行が残っていると、`runex doctor` が `integration:nu:former_location` で警告します。
 
 nu の行は nushell 0.102 以降を必要とします。`source null` が何もしなくなった最初のリリースです。nushell は `env.nu` を解析する時点で `source` を解決するので、キャッシュの有無は `const` で確かめる必要があります。runex 0.1.21 以前は `if ('<cache>' | path exists) { source '<cache>' }` と書いていました。この行は、キャッシュのファイルが無くなると `env.nu` の読み込みを止めます。`runex init` は、以前に書いた行を書き換えません。古い行が残っていると、`runex doctor` が `integration:nu` で警告し、置き換える行を表示します。
@@ -145,7 +147,7 @@ runex init pwsh
 
 **PSReadLine が読み込まれている必要があります。** 連携スクリプトは `Set-PSReadLineKeyHandler` でキーハンドラを登録します。PowerShell 7 と Windows PowerShell 5.1 はどちらも PSReadLine を同梱しており、連携スクリプトは両者を同じに扱います。`Get-Module PSReadLine | Format-List Name,Version,Path` で、読み込み済みかどうかと読み込み元を確認できます。
 
-**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。
+**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。5.1 では `$PROFILE` が 5.1 のファイルを指すので、`runex init pwsh` が表示する `. $PROFILE` は、runex が書いたファイルではなくそのファイルを読み込み直します。
 
 **Windows PowerShell 5.1 では、dot-source を許す実行ポリシーが必要です。** 既定の `Restricted` は `.ps1` のキャッシュファイルを拒否するので、プロファイルの行が何もしません。次のコマンドで許可します。
 
