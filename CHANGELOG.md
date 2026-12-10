@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Windows, the reload line `runex init bash` and `runex init zsh`
+  print can be pasted into the shell: `source C:/Users/me/.bashrc`.
+  It was written with backslashes, which bash removes, so the file
+  was not found. A path with a space or another special character is
+  quoted.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a
