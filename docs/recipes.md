@@ -312,8 +312,13 @@ for `when_command_exists`:
 [[abbr]]
 key    = "rmf"
 expand = { default = "rm -i", pwsh = "Remove-Item" }
-when_command_exists = { default = ["rm"], pwsh = ["Remove-Item"] }
+when_command_exists = { default = ["rm"], pwsh = [] }
 ```
+
+The pwsh list is empty because `Remove-Item` is a cmdlet.
+`when_command_exists` finds programs on PATH and nothing else, so a
+rule that names a cmdlet, an alias or a function never expands. An
+empty list means "no condition" (see the next recipe).
 
 ---
 
