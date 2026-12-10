@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nu = "shift-space"`, the setting the recipes suggest for pasting in
   nu. It built the bash, zsh, pwsh and clink bindings too, and those
   shells have no Shift+Space chord.
+- A `"shift-space"` trigger for pwsh binds Shift+Space, as the docs
+  say it does; `runex export pwsh` panicked. For bash, zsh and clink,
+  which cannot name the key, the export binds no trigger and
+  `runex doctor` warns under `keybind.trigger`; those exports panicked
+  too.
 
 ### Docs
 

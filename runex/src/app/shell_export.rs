@@ -64,22 +64,26 @@ const CTRL_V_NOT_TRIGGER: &str =
     "CtrlV is paste-intercept only and must not be used as a trigger; \
      this is a bug — parse_config should have rejected the config";
 
-fn bash_chord(trigger: TriggerKey) -> &'static str {
+/// The readline key sequence for `trigger`, or `None` for a key bash
+/// cannot name: terminals send Shift+Space as a plain space.
+fn bash_chord(trigger: TriggerKey) -> Option<&'static str> {
     match trigger {
-        TriggerKey::Space => "\\x20",
-        TriggerKey::Tab => "\\C-i",
-        TriggerKey::AltSpace => "\\e ",
-        TriggerKey::ShiftSpace => unreachable!("ShiftSpace cannot be used as a trigger in bash"),
+        TriggerKey::Space => Some("\\x20"),
+        TriggerKey::Tab => Some("\\C-i"),
+        TriggerKey::AltSpace => Some("\\e "),
+        TriggerKey::ShiftSpace => None,
         TriggerKey::CtrlV => unreachable!("{}", CTRL_V_NOT_TRIGGER),
     }
 }
 
-fn zsh_chord(trigger: TriggerKey) -> &'static str {
+/// The zle key sequence for `trigger`, or `None` for a key zsh cannot
+/// name (Shift+Space, as in bash).
+fn zsh_chord(trigger: TriggerKey) -> Option<&'static str> {
     match trigger {
-        TriggerKey::Space => " ",
-        TriggerKey::Tab => "^I",
-        TriggerKey::AltSpace => "^[ ",
-        TriggerKey::ShiftSpace => unreachable!("ShiftSpace cannot be used as a trigger in zsh"),
+        TriggerKey::Space => Some(" "),
+        TriggerKey::Tab => Some("^I"),
+        TriggerKey::AltSpace => Some("^[ "),
+        TriggerKey::ShiftSpace => None,
         TriggerKey::CtrlV => unreachable!("{}", CTRL_V_NOT_TRIGGER),
     }
 }
@@ -88,7 +92,7 @@ fn pwsh_chord(trigger: TriggerKey) -> &'static str {
         TriggerKey::Space => " ",
         TriggerKey::Tab => "Tab",
         TriggerKey::AltSpace => "Alt+Spacebar",
-        TriggerKey::ShiftSpace => unreachable!("ShiftSpace cannot be used as a trigger in pwsh"),
+        TriggerKey::ShiftSpace => "Shift+Spacebar",
         TriggerKey::CtrlV => unreachable!("{}", CTRL_V_NOT_TRIGGER),
     }
 }
@@ -109,24 +113,23 @@ fn nu_keycode(trigger: TriggerKey) -> &'static str {
     }
 }
 
-fn clink_key_sequence(trigger: TriggerKey) -> &'static str {
+/// The readline key sequence for `trigger`, or `None` for a key
+/// clink cannot name (Shift+Space, as in bash).
+fn clink_key_sequence(trigger: TriggerKey) -> Option<&'static str> {
     match trigger {
-        TriggerKey::Space => r#"" ""#,
-        TriggerKey::Tab => r#""\t""#,
-        TriggerKey::AltSpace => r#""\e ""#,
-        TriggerKey::ShiftSpace => unreachable!("ShiftSpace cannot be used as a trigger in clink"),
+        TriggerKey::Space => Some(r#"" ""#),
+        TriggerKey::Tab => Some(r#""\t""#),
+        TriggerKey::AltSpace => Some(r#""\e ""#),
+        TriggerKey::ShiftSpace => None,
         TriggerKey::CtrlV => unreachable!("{}", CTRL_V_NOT_TRIGGER),
     }
 }
 
 fn bash_bind_lines(trigger: Option<TriggerKey>) -> String {
     let mut lines = Vec::new();
-    if let Some(trigger) = trigger {
-        lines.push(format!(
-            r#"bind -r "{}" 2>/dev/null || true"#,
-            bash_chord(trigger)
-        ));
-        lines.push(format!("bind -x '\"{}\": __runex_expand'", bash_chord(trigger)));
+    if let Some(chord) = trigger.and_then(bash_chord) {
+        lines.push(format!(r#"bind -r "{chord}" 2>/dev/null || true"#));
+        lines.push(format!("bind -x '\"{chord}\": __runex_expand'"));
     }
     lines.join("\n")
 }
@@ -135,12 +138,9 @@ fn bash_bind_lines(trigger: Option<TriggerKey>) -> String {
 /// Only the configured trigger key is touched; other keys are left as-is.
 fn zsh_bind_lines(trigger: Option<TriggerKey>) -> String {
     let mut lines = Vec::new();
-    if let Some(trigger) = trigger {
-        lines.push(format!(
-            r#"bindkey -r "{}" 2>/dev/null"#,
-            zsh_chord(trigger)
-        ));
-        lines.push(format!(r#"bindkey "{}" __runex_expand"#, zsh_chord(trigger)));
+    if let Some(chord) = trigger.and_then(zsh_chord) {
+        lines.push(format!(r#"bindkey -r "{chord}" 2>/dev/null"#));
+        lines.push(format!(r#"bindkey "{chord}" __runex_expand"#));
     }
     lines.join("\n")
 }
@@ -251,11 +251,9 @@ fn nu_self_insert_lines(self_insert: Option<TriggerKey>) -> String {
 }
 
 fn clink_binding(trigger: Option<TriggerKey>) -> String {
-    let Some(trigger) = trigger else {
+    let Some(key) = trigger.and_then(clink_key_sequence) else {
         return String::new();
     };
-
-    let key = clink_key_sequence(trigger);
     [
         format!(
             r#"pcall(rl.setbinding, [[{key}]], [["luafunc:runex_expand"]], "emacs")"#,
@@ -571,6 +569,48 @@ mod tests {
         );
         assert!(s.contains("keybindings"), "nu script must reference keybindings");
         assert!(s.contains("commandline get-cursor"), "nu script must inspect the cursor");
+    }
+
+    fn trigger_config(trigger: crate::domain::model::PerShellKey) -> Config {
+        Config {
+            version: 1,
+            keybind: crate::domain::model::KeybindConfig {
+                trigger,
+                ..crate::domain::model::KeybindConfig::default()
+            },
+            precache: crate::domain::model::PrecacheConfig::default(),
+            abbr: vec![],
+        }
+    }
+
+    #[test]
+    fn pwsh_shift_space_trigger_binds_shift_spacebar() {
+        let config = trigger_config(crate::domain::model::PerShellKey {
+            pwsh: Some(TriggerKey::ShiftSpace),
+            ..Default::default()
+        });
+        let s = export_script(Shell::Pwsh, "runex", Some(&config));
+        assert!(
+            s.contains("__runex_register_expand_handler 'Shift+Spacebar'"),
+            "pwsh must bind the expand handler to Shift+Spacebar:\n{s}"
+        );
+    }
+
+    /// bash, zsh and clink have no chord for Shift+Space; like a
+    /// shift-space self_insert there, the trigger binds nothing and
+    /// doctor warns.
+    #[test]
+    fn shift_space_trigger_binds_nothing_in_bash_zsh_and_clink() {
+        let config = trigger_config(crate::domain::model::PerShellKey {
+            default: Some(TriggerKey::ShiftSpace),
+            ..Default::default()
+        });
+        let bash = export_script(Shell::Bash, "runex", Some(&config));
+        assert!(!bash.contains("bind -x"), "bash must bind no trigger:\n{bash}");
+        let zsh = export_script(Shell::Zsh, "runex", Some(&config));
+        assert!(!zsh.contains("bindkey \""), "zsh must bind no trigger:\n{zsh}");
+        let clink = export_script(Shell::Clink, "runex", Some(&config));
+        assert!(!clink.contains("rl.setbinding"), "clink must bind no trigger:\n{clink}");
     }
 
     #[test]
