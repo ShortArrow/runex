@@ -262,6 +262,16 @@ pub(crate) fn check_rcfile_marker(shell: Shell, rcfile_override: Option<&Path>) 
     };
     let cache_str = cache_path.to_string_lossy().to_string();
     let expected_line = crate::domain::integration::integration_line(shell, &cache_str);
+    if shell == Shell::Nu && nu_sources_inside_if(&content) {
+        return IntegrationCheck::Outdated {
+            name,
+            detail: format!(
+                "{rcfile} sources the cache inside an `if`, which nushell resolves before the `if` runs, so a missing cache stops env.nu from loading — replace that line with: {expected_line}",
+                rcfile = sanitize_for_display(&path.display().to_string()),
+            ),
+            path,
+        };
+    }
     match classify_rcfile_content(shell, &content, &expected_line) {
         RcfileIntegrationStatus::Ok => IntegrationCheck::Ok {
             name,
@@ -388,6 +398,18 @@ fn contains_expected_line(content: &str, expected_line: &str) -> bool {
     normalize_newlines(content)
         .lines()
         .any(|l| l.trim() == expected)
+}
+
+/// `true` iff `content` has a non-comment line of the shape runex up
+/// to 0.1.21 wrote for nu: `if ('<cache>' | path exists) { source
+/// '<cache>' }`. nushell resolves `source` while it parses the file,
+/// before the `if` runs, so a missing cache stops `env.nu` from
+/// loading.
+pub(crate) fn nu_sources_inside_if(content: &str) -> bool {
+    normalize_newlines(content)
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .any(|l| l.contains("path exists) { source "))
 }
 
 /// `true` iff `content` contains a non-comment line that mentions the
@@ -705,6 +727,20 @@ mod tests {
         let p = tmp.path().join("env.nu");
         write(&p, "# runex-init\n");
         assert!(check_former_nu_env_file(&p, &p).is_none());
+    }
+
+    /// Given the nu line an earlier runex wrote, the marker check
+    /// warns and shows the line to put in its place.
+    #[test]
+    fn nu_rcfile_that_sources_inside_if_is_outdated() {
+        let tmp = TempDir::new().unwrap();
+        let p = tmp.path().join("env.nu");
+        write(&p, "# runex-init\nif ('/c/integration.nu' | path exists) { source '/c/integration.nu' }\n");
+        let r = check_rcfile_marker(Shell::Nu, Some(&p));
+        let IntegrationCheck::Outdated { detail, .. } = r else {
+            panic!("expected Outdated, got {r:?}");
+        };
+        assert!(detail.contains("source $runex_integration"), "must show the replacement: {detail}");
     }
 
     #[test]
@@ -1163,6 +1199,23 @@ mod tests {
                 classify_rcfile_content(Shell::Nu, content, exp),
                 RcfileIntegrationStatus::Outdated { has_expected: false, has_legacy: true },
             );
+        }
+
+        /// The line runex up to 0.1.21 wrote for nu. nushell resolves
+        /// `source` while parsing, so the `if` around it guards nothing.
+        #[test]
+        fn nu_source_inside_if_is_found() {
+            let content = "# runex-init\nif ('/cache/integration.nu' | path exists) { source '/cache/integration.nu' }\n";
+            assert!(nu_sources_inside_if(content));
+        }
+
+        #[test]
+        fn nu_const_guard_and_comments_are_not_source_inside_if() {
+            let current = crate::domain::integration::integration_line(Shell::Nu, "/cache/integration.nu");
+            assert!(!nu_sources_inside_if(&format!("# runex-init\n{current}\n")));
+            assert!(!nu_sources_inside_if(
+                "# if ('/cache/integration.nu' | path exists) { source '/cache/integration.nu' }\n"
+            ));
         }
 
         #[test]

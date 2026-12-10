@@ -60,11 +60,13 @@ The `runex-bin:` line records the absolute path of the binary that ran `runex in
 | bash | `~/.bashrc` | `[ -r '<cache>' ] && . '<cache>'` |
 | zsh | `~/.zshrc` | `[ -r '<cache>' ] && . '<cache>'` |
 | pwsh | `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` on Windows, `~/.config/powershell/Microsoft.PowerShell_profile.ps1` elsewhere | `if (Test-Path '<cache>') { . '<cache>' }` |
-| nu | `env.nu` in nushell's config directory (see below) | `if ('<cache>' | path exists) { source '<cache>' }` |
+| nu | `env.nu` in nushell's config directory (see below) | `const runex_integration = if ('<cache>' \| path exists) { '<cache>' } else { null }; source $runex_integration` |
 | clink | none; clink loads every `.lua` in its scripts directory | none |
 
 Nushell's config directory is the one `$nu.default-config-dir` prints: `$XDG_CONFIG_HOME/nushell` when `XDG_CONFIG_HOME` holds an absolute path, otherwise `%APPDATA%
 ushell` on Windows, `~/Library/Application Support/nushell` on macOS and `~/.config/nushell` elsewhere. Without `XDG_CONFIG_HOME`, runex 0.1.21 and earlier wrote to `~/.config/nushell/env.nu` on every system, a file nushell does not load on Windows or macOS. `runex doctor` warns under `integration:nu:former_location` when that file still holds the runex lines.
+
+The nu line needs nushell 0.102 or later, the first release where `source null` does nothing. Nushell resolves `source` while it parses `env.nu`, so the check for the cache has to be a `const`. runex 0.1.21 and earlier wrote `if ('<cache>' | path exists) { source '<cache>' }`, which stops `env.nu` from loading once the cache file is gone. `runex init` never rewrites a line it wrote before; `runex doctor` warns under `integration:nu` when it finds the old line, and prints the line to replace it with.
 
 ## When the cache is regenerated
 

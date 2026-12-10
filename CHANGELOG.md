@@ -27,6 +27,14 @@ ushell` on
   `~/.config/nushell` elsewhere. `runex doctor` checks the same file,
   and warns under `integration:nu:former_location` when the old file
   still holds the runex lines.
+- The line `runex init nu` writes no longer stops nushell from loading
+  `env.nu` when the cache file is missing. Nushell resolves `source`
+  while it parses the file, so the `if (… | path exists)` around it
+  guarded nothing. The new line checks in a `const` and sources `null`
+  when the cache is absent, which needs nushell 0.102 or later.
+  `runex init` does not rewrite a line it wrote before: `runex doctor`
+  warns under `integration:nu` when the old line is present and prints
+  its replacement.
 
 ### Docs
 
