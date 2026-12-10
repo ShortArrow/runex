@@ -23,7 +23,7 @@ Next steps:
   4. Verify any time with: `runex doctor`
 ```
 
-シェル名を省略すると、`$SHELL`（Windows では `$PSModulePath`）からシェルを判定します。`runex init <shell>` で `bash`、`zsh`、`pwsh`、`clink`、`nu` のいずれかを直接指定できます。`-y` を付けると、すべての確認に yes と答えます。
+シェル名を省略すると、`$SHELL` のファイル名からシェルを判定します。末尾の `.exe` は無視するので、Git Bash は bash と判定されます。`$SHELL` が対応するシェルを指さず、`PSModulePath` があるときは pwsh を選びます。Git Bash の中から起動した pwsh は `$SHELL` を引き継ぐので、そこではシェル名を指定してください（`runex init pwsh`）。`runex init <shell>` で `bash`、`zsh`、`pwsh`、`clink`、`nu` のいずれかを直接指定できます。`-y` を付けると、すべての確認に yes と答えます。
 
 実行後は新しいシェルを開いてください。rc ファイルはシェル起動時に読まれるので、実行したセッションには反映されません。
 

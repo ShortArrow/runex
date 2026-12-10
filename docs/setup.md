@@ -23,7 +23,7 @@ Next steps:
   4. Verify any time with: `runex doctor`
 ```
 
-Without a shell argument, runex picks the shell from `$SHELL` (or `$PSModulePath` on Windows). `runex init <shell>` targets one of `bash`, `zsh`, `pwsh`, `clink`, `nu` directly. `-y` answers every prompt with yes.
+Without a shell argument, runex takes the shell from the file name in `$SHELL`, ignoring a `.exe` suffix, so Git Bash counts as bash. When `$SHELL` names no supported shell and `PSModulePath` is set, runex picks pwsh. A pwsh started from inside Git Bash inherits `$SHELL`, so name the shell there: `runex init pwsh`. `runex init <shell>` targets one of `bash`, `zsh`, `pwsh`, `clink`, `nu` directly. `-y` answers every prompt with yes.
 
 Open a new shell afterwards. The rc file is read at shell start, so the current session does not pick the integration up.
 

@@ -285,7 +285,39 @@ fn check_keybind(config: &Config) -> Vec<Check> {
             detail_verbose: None,
         });
     }
+    checks.extend(check_shift_space_trigger(&config.keybind.trigger, cfg!(windows)));
     checks
+}
+
+/// A warning for each shell whose export binds no trigger because the
+/// trigger resolves to Shift+Space, a key bash, zsh and clink cannot
+/// bind. bash and zsh take their own key or `default`; clink takes
+/// only `default`, and counts only where it runs (`clink_in_use`).
+fn check_shift_space_trigger(
+    trigger: &crate::domain::model::PerShellKey,
+    clink_in_use: bool,
+) -> Option<Check> {
+    let unbound: Vec<&str> = [
+        ("bash", trigger.bash.or(trigger.default), true),
+        ("zsh", trigger.zsh.or(trigger.default), true),
+        ("clink", trigger.default, clink_in_use),
+    ]
+    .into_iter()
+    .filter(|(_, key, counts)| *counts && *key == Some(TriggerKey::ShiftSpace))
+    .map(|(shell, _, _)| shell)
+    .collect();
+    if unbound.is_empty() {
+        return None;
+    }
+    Some(Check {
+        name: "keybind.trigger".into(),
+        status: CheckStatus::Warn,
+        detail: format!(
+            "trigger = \"shift-space\" binds no key in {} (only pwsh and nu can bind Shift+Space); under [keybind.trigger] set `bash`, `zsh` or `default` (clink reads only `default`) to another key such as \"alt-space\", and set `pwsh` or `nu` to \"shift-space\"",
+            unbound.join(", ")
+        ),
+        detail_verbose: None,
+    })
 }
 
 /// Levenshtein distance between two strings (for "did you mean?" suggestions).
@@ -1090,6 +1122,77 @@ mod tests {
         assert!(
             result.checks.iter().any(|c| c.name == "keybind.self_insert" && c.status == CheckStatus::Warn),
             "must warn when default self_insert = shift-space (propagates to bash/zsh): {:?}", result.checks
+        );
+    }
+
+    #[test]
+    fn doctor_warns_when_shift_space_trigger_reaches_bash_zsh_or_clink() {
+        let path = std::path::PathBuf::from("/nonexistent/config.toml");
+        for trigger in [
+            crate::domain::model::PerShellKey {
+                default: Some(crate::domain::model::TriggerKey::ShiftSpace),
+                ..Default::default()
+            },
+            crate::domain::model::PerShellKey {
+                zsh: Some(crate::domain::model::TriggerKey::ShiftSpace),
+                ..Default::default()
+            },
+        ] {
+            let cfg = Config {
+                version: 1,
+                keybind: crate::domain::model::KeybindConfig {
+                    trigger: trigger.clone(),
+                    ..crate::domain::model::KeybindConfig::default()
+                },
+                precache: crate::domain::model::PrecacheConfig::default(),
+                abbr: vec![],
+            };
+            let result = diagnose(&path, Some(&cfg), None, &DoctorEnvInfo::default(), |_| true);
+            assert!(
+                result.checks.iter().any(|c| c.name == "keybind.trigger" && c.status == CheckStatus::Warn),
+                "must warn for {trigger:?}: {:?}", result.checks
+            );
+        }
+    }
+
+    /// clink reads only `default`, so `default = "shift-space"` with
+    /// bash and zsh overridden leaves clink alone without a trigger,
+    /// which matters only where clink runs.
+    #[test]
+    fn shift_space_default_counts_clink_only_where_clink_runs() {
+        let trigger = crate::domain::model::PerShellKey {
+            default: Some(crate::domain::model::TriggerKey::ShiftSpace),
+            bash: Some(crate::domain::model::TriggerKey::Space),
+            zsh: Some(crate::domain::model::TriggerKey::Space),
+            ..Default::default()
+        };
+        let on_windows = check_shift_space_trigger(&trigger, true).expect("clink has no trigger");
+        assert!(on_windows.detail.contains("binds no key in clink"), "{}", on_windows.detail);
+        assert!(on_windows.detail.contains("clink reads only `default`"), "{}", on_windows.detail);
+        assert!(check_shift_space_trigger(&trigger, false).is_none());
+    }
+
+    #[test]
+    fn doctor_ok_when_shift_space_trigger_is_only_for_pwsh_and_nu() {
+        let path = std::path::PathBuf::from("/nonexistent/config.toml");
+        let cfg = Config {
+            version: 1,
+            keybind: crate::domain::model::KeybindConfig {
+                trigger: crate::domain::model::PerShellKey {
+                    default: Some(crate::domain::model::TriggerKey::Space),
+                    pwsh: Some(crate::domain::model::TriggerKey::ShiftSpace),
+                    nu: Some(crate::domain::model::TriggerKey::ShiftSpace),
+                    ..Default::default()
+                },
+                ..crate::domain::model::KeybindConfig::default()
+            },
+            precache: crate::domain::model::PrecacheConfig::default(),
+            abbr: vec![],
+        };
+        let result = diagnose(&path, Some(&cfg), None, &DoctorEnvInfo::default(), |_| true);
+        assert!(
+            !result.checks.iter().any(|c| c.name == "keybind.trigger"),
+            "must not warn: {:?}", result.checks
         );
     }
 
