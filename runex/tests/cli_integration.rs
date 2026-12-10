@@ -259,6 +259,25 @@ fn list_filter_shows_only_matching_key() {
     assert!(!stdout.contains("gcm\t"), "stdout: {stdout}");
 }
 
+/// A key can carry several rules, tried in order. The filter prints
+/// all of them, and `which` does not find a key by its prefix; recipe
+/// 13 says both.
+#[test]
+fn list_filter_shows_every_rule_of_the_key_and_which_matches_like_expansion() {
+    let cfg = write_config(
+        "version = 1\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = \"lsd -la\"\nwhen_command_exists = [\"runex-no-such-command\"]\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = \"ls -la\"\n",
+    );
+    let (stdout, _, ok) = run(&["list", "ll"], Some(cfg.path()), None);
+    assert!(ok);
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["ll\tlsd -la", "ll\tls -la"]);
+
+    let (stdout, _, ok) = run(&["which", "l", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(ok);
+    assert!(stdout.contains("no rule found"), "a prefix of a key is not a match: {stdout}");
+}
+
 #[test]
 fn list_filter_no_match_is_empty_success() {
     let cfg = write_config(

@@ -508,7 +508,7 @@ Cross-check:
 
 ---
 
-## 13. Looking up one abbreviation in a long list
+## 13. Looking up one key in a long list
 
 **Use case:** your config has grown past a screenful of rules and
 `runex list` scrolls off the top before you can find the one you
@@ -520,10 +520,12 @@ runex list ll
 ```
 
 Pass the key as a positional argument to `runex list` and only the
-matching entry is printed. The match is exact and case-sensitive —
-`runex list ll` does not also print `ll.` — so a hit is unambiguous
-and a non-match is silent (`runex list nope` exits 0 with no output,
-which is the same shape a `[[ -z "$(runex list X)" ]]` script needs).
+rules with that key are printed. The match is exact and
+case-sensitive: `runex list ll` does not also print `ll.`. A key with
+several rules (see recipe 3) prints one line per rule, in the order
+they are tried. A non-match is silent: `runex list nope` exits 0 with
+no output, which is the shape a `[[ -z "$(runex list X)" ]]` script
+needs.
 
 The filter applies to `--json` the same way:
 
@@ -534,9 +536,12 @@ runex list ll --json
 # ]
 ```
 
-For prefix / substring / fuzzy lookup, use `runex which <token>`
-instead — it reports the same key plus the per-shell expansion and any
-`when_command_exists` gates that were applied.
+To find a key you only half remember, filter the full list:
+`runex list | grep ll`. `runex which <token>` answers a different
+question: what the token you type expands to. It matches the way
+expansion does, so `runex which l` finds nothing, while a token that a
+glob or regex key covers is found. Add `--why` to see each rule that was
+tried and the `when_command_exists` result that skipped it.
 
 ---
 
