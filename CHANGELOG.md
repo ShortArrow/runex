@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error drop a carriage return that does not end a CRLF line, so text
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
+- From Git Bash, runex detects bash. It detected pwsh: Git Bash passes
+  `$SHELL` to Windows programs as a path ending in `bash.exe`, the name
+  did not match, and detection fell back to `PSModulePath`. This
+  changes `runex init` without a shell name, which set up pwsh, and
+  `expand`, `which`, `list` and `timings` without `--shell`, which
+  applied pwsh's rules. A pwsh started from inside Git Bash inherits
+  `$SHELL` and is now detected as bash; name the shell there
+  (`runex init pwsh`).
 
 ### Docs
 
