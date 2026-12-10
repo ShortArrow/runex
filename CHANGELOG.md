@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `runex init` does not rewrite a line it wrote before: `runex doctor`
   warns under `integration:nu` when the old line is present and prints
   its replacement.
+- `runex doctor --strict` accepts `[keybind.paste_intercept]`. It
+  reported the table, which the reference documents, as an unknown
+  field.
 
 ### Docs
 
