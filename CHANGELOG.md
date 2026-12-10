@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error drop a carriage return that does not end a CRLF line, so text
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
+- `runex export nu` no longer panics when `[keybind.trigger]` sets
+  `nu = "shift-space"`, the setting the recipes suggest for pasting in
+  nu. It built the bash, zsh, pwsh and clink bindings too, and those
+  shells have no Shift+Space chord.
 
 ### Docs
 

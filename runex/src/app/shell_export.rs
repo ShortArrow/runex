@@ -282,30 +282,41 @@ pub(crate) fn export_script(shell: Shell, bin: &str, config: Option<&Config>) ->
     };
     let trigger = trigger_for(shell, config);
     let self_insert = self_insert_for(shell, config);
-    let paste_intercept = paste_intercept_for(shell, config);
-    template
-        .replace("\r\n", "\n")
-        .replace("{BASH_BIN}", &bash_quote_string(bin))
-        .replace("{BASH_BIND_LINES}", &bash_bind_lines(trigger))
-        .replace("{BASH_SELF_INSERT_LINES}", &bash_self_insert_lines(self_insert))
-        .replace(
-            "{BASH_CYG_DISPATCHER}",
-            &config
-                .map(crate::app::bash_static_dispatcher::generate_cygwin_dispatcher)
-                .unwrap_or_default(),
-        )
-        .replace("{ZSH_BIN}", &bash_quote_string(bin))
-        .replace("{ZSH_BIND_LINES}", &zsh_bind_lines(trigger))
-        .replace("{ZSH_SELF_INSERT_LINES}", &zsh_self_insert_lines(self_insert))
-        .replace("{CLINK_BIN}", &lua_quote_string(bin))
-        .replace("{CLINK_BINDING}", &clink_binding(trigger))
-        .replace("{PWSH_BIN}", &pwsh_quote_string(bin))
-        .replace("{PWSH_REGISTER_LINES}", &pwsh_register_lines(trigger))
-        .replace("{PWSH_SELF_INSERT_LINES}", &pwsh_self_insert_lines(self_insert))
-        .replace("{NU_BIN}", &nu_quote_string(bin))
-        .replace("{NU_BINDINGS}", &nu_bindings(trigger, bin))
-        .replace("{NU_PASTE_BINDING}", &nu_paste_binding(paste_intercept, bin))
-        .replace("{NU_SELF_INSERT_BINDINGS}", &nu_self_insert_lines(self_insert))
+    let template = template.replace("\r\n", "\n");
+    // Each shell's fragments are built only for that shell: a key one
+    // shell can bind may have no chord in another (nu binds
+    // Shift+Space, bash cannot).
+    match shell {
+        Shell::Bash => template
+            .replace("{BASH_BIN}", &bash_quote_string(bin))
+            .replace("{BASH_BIND_LINES}", &bash_bind_lines(trigger))
+            .replace("{BASH_SELF_INSERT_LINES}", &bash_self_insert_lines(self_insert))
+            .replace(
+                "{BASH_CYG_DISPATCHER}",
+                &config
+                    .map(crate::app::bash_static_dispatcher::generate_cygwin_dispatcher)
+                    .unwrap_or_default(),
+            ),
+        Shell::Zsh => template
+            .replace("{ZSH_BIN}", &bash_quote_string(bin))
+            .replace("{ZSH_BIND_LINES}", &zsh_bind_lines(trigger))
+            .replace("{ZSH_SELF_INSERT_LINES}", &zsh_self_insert_lines(self_insert)),
+        Shell::Clink => template
+            .replace("{CLINK_BIN}", &lua_quote_string(bin))
+            .replace("{CLINK_BINDING}", &clink_binding(trigger)),
+        Shell::Pwsh => template
+            .replace("{PWSH_BIN}", &pwsh_quote_string(bin))
+            .replace("{PWSH_REGISTER_LINES}", &pwsh_register_lines(trigger))
+            .replace("{PWSH_SELF_INSERT_LINES}", &pwsh_self_insert_lines(self_insert)),
+        Shell::Nu => template
+            .replace("{NU_BIN}", &nu_quote_string(bin))
+            .replace("{NU_BINDINGS}", &nu_bindings(trigger, bin))
+            .replace(
+                "{NU_PASTE_BINDING}",
+                &nu_paste_binding(paste_intercept_for(shell, config), bin),
+            )
+            .replace("{NU_SELF_INSERT_BINDINGS}", &nu_self_insert_lines(self_insert)),
+    }
 }
 
 #[cfg(test)]
@@ -560,6 +571,28 @@ mod tests {
         );
         assert!(s.contains("keybindings"), "nu script must reference keybindings");
         assert!(s.contains("commandline get-cursor"), "nu script must inspect the cursor");
+    }
+
+    #[test]
+    fn nu_shift_space_trigger_exports_without_building_other_shells_chords() {
+        let s = export_script(
+            Shell::Nu,
+            "runex",
+            Some(&Config {
+                version: 1,
+                keybind: crate::domain::model::KeybindConfig {
+                    trigger: crate::domain::model::PerShellKey {
+                        default: Some(TriggerKey::Space),
+                        nu: Some(TriggerKey::ShiftSpace),
+                        ..Default::default()
+                    },
+                    ..crate::domain::model::KeybindConfig::default()
+                },
+                precache: crate::domain::model::PrecacheConfig::default(),
+                abbr: vec![],
+            }),
+        );
+        assert!(s.contains("modifier: shift"), "nu binding must use the shift modifier:\n{s}");
     }
 
     #[test]
