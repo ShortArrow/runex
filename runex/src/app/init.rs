@@ -76,7 +76,10 @@ pub(crate) fn clink_lua_install_path_with_resolver(
 pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>) -> String {
     let reload = match shell {
         Shell::Bash | Shell::Zsh => match rc_path {
-            Some(p) => format!("Reload your shell: `source {}` (or `exec $SHELL`)", p.display()),
+            Some(p) => format!(
+                "Reload your shell: `source {}` (or `exec $SHELL`)",
+                sh_word(&p.display().to_string(), cfg!(windows))
+            ),
             None => "Reload your shell: `exec $SHELL`".to_string(),
         },
         Shell::Pwsh => match rc_path {
@@ -89,6 +92,19 @@ pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>
     format!(
         "Next steps:\n  1. {reload}\n  2. Try `gst<Space>` — it should expand to `git status `.\n  3. Add your own abbreviations: see https://github.com/ShortArrow/runex/blob/main/docs/recipes.md\n  4. Verify any time with: `runex doctor`"
     )
+}
+
+/// `path` as one word a POSIX shell reads back as the same file.
+fn sh_word(path: &str, windows: bool) -> String {
+    // An unquoted backslash is an escape to the shell, and a Windows bash
+    // (Git Bash, MSYS2, Cygwin) opens a drive path written with slashes.
+    let path = if windows { path.replace('\\', "/") } else { path.to_string() };
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._:-+@%".contains(c);
+    if !path.is_empty() && path.chars().all(plain) {
+        path
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
 }
 
 #[cfg(test)]
@@ -133,6 +149,24 @@ mod tests {
             "bash next_steps must explain how to reload: {msg}");
         assert!(msg.contains("runex doctor"), "must suggest doctor: {msg}");
         assert!(msg.contains("recipes"), "must point at recipes: {msg}");
+    }
+
+    #[test]
+    fn a_windows_rc_path_is_printed_with_slashes_bash_can_read() {
+        assert_eq!(sh_word(r"C:\Users\u\.bashrc", true), "C:/Users/u/.bashrc");
+    }
+
+    #[test]
+    fn an_rc_path_with_a_space_or_a_quote_is_quoted() {
+        assert_eq!(sh_word(r"C:\Users\my name\.bashrc", true), "'C:/Users/my name/.bashrc'");
+        assert_eq!(sh_word("/home/o'neil/.zshrc", false), r"'/home/o'\''neil/.zshrc'");
+    }
+
+    #[test]
+    fn a_plain_unix_rc_path_is_printed_as_it_is() {
+        assert_eq!(sh_word("/home/u/.bashrc", false), "/home/u/.bashrc");
+        let msg = next_steps_message(Shell::Zsh, Some(std::path::Path::new("/home/u/.zshrc")));
+        assert!(msg.contains("`source /home/u/.zshrc`"), "{msg}");
     }
 
     #[test]
