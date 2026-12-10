@@ -46,7 +46,6 @@ const SHELLS: &[&str] = &["bash", "zsh", "pwsh", "clink", "nu"];
 /// the fix.
 const KNOWN_DEFECTS: &[(&str, &str)] = &[
     ("unexpected \"warn\" keybind.self_insert", "self_insert default = shift-space warns for bash and zsh"),
-    ("strict.unknown_field.keybind.paste_intercept", "doctor --strict calls paste_intercept unknown"),
 ];
 
 struct Example {
