@@ -153,6 +153,25 @@ mod tests {
             "pwsh next_steps must explain reload: {msg}");
     }
 
+    /// `exec $SHELL` reloads bash and zsh only. A quickstart that shows
+    /// it has to give the step init prints for the other shells too.
+    #[test]
+    fn quickstarts_give_the_reload_step_of_every_shell() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let pwsh = next_steps_message(Shell::Pwsh, None);
+        let nu = next_steps_message(Shell::Nu, None);
+        assert!(pwsh.contains("`. $PROFILE`") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
+
+        for quickstart in ["README.md", "docs/README.ja.md", "runex/README.md"] {
+            let text = std::fs::read_to_string(root.join(quickstart))
+                .unwrap_or_else(|e| panic!("read {quickstart}: {e}"));
+            assert!(text.contains("exec $SHELL"), "{quickstart} no longer shows the bash step");
+            for step in ["`. $PROFILE`", "`exec nu`", "cmd"] {
+                assert!(text.contains(step), "{quickstart} shows `exec $SHELL` without {step}");
+            }
+        }
+    }
+
     /// `clink_lua_install_path_with_resolver` decides where `runex
     /// init clink` writes the lua file. Honours
     /// `RUNEX_CLINK_LUA_PATH` first, then `LOCALAPPDATA` (Windows
