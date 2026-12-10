@@ -140,8 +140,8 @@ A second key can insert a plain space without expanding:
 default = "space"
 
 [keybind.self_insert]
-default = "alt-space"     # Alt+Space inserts a space without expanding, in every shell
-pwsh    = "shift-space"   # Shift+Space can be told apart in pwsh and nu only
+default = "alt-space"     # bash and zsh: Alt+Space inserts a space without expanding
+pwsh    = "shift-space"   # pwsh and nu: Shift+Space does, which only they can tell apart
 nu      = "shift-space"
 ```
 

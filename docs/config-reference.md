@@ -73,8 +73,8 @@ Binds a key to plain-space insertion, bypassing expansion entirely. Useful when 
 default = "space"
 
 [keybind.self_insert]
-default = "alt-space"     # Alt+Space inserts a space without expanding
-pwsh    = "shift-space"   # Shift+Space, where the shell can tell it apart
+default = "alt-space"     # bash and zsh: Alt+Space inserts a space without expanding
+pwsh    = "shift-space"   # pwsh and nu: Shift+Space does
 nu      = "shift-space"
 ```
 
