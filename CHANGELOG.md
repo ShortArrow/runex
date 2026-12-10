@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error drop a carriage return that does not end a CRLF line, so text
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
+- `runex init nu` writes to the `env.nu` nushell loads. On Windows and
+  macOS without `XDG_CONFIG_HOME` it wrote to
+  `~/.config/nushell/env.nu`, which nushell does not load there, so the
+  integration never loaded. The file is now `env.nu` in `$XDG_CONFIG_HOME/nushell` when
+  that variable holds an absolute path, else in `%APPDATA%
+ushell` on
+  Windows, `~/Library/Application Support/nushell` on macOS and
+  `~/.config/nushell` elsewhere. `runex doctor` checks the same file,
+  and warns under `integration:nu:former_location` when the old file
+  still holds the runex lines.
 
 ### Docs
 

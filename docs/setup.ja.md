@@ -60,8 +60,11 @@ clink の置き場所は環境変数 `RUNEX_CLINK_LUA_PATH` で変更できま�
 | bash | `~/.bashrc` | `[ -r '<cache>' ] && . '<cache>'` |
 | zsh | `~/.zshrc` | `[ -r '<cache>' ] && . '<cache>'` |
 | pwsh | Windows では `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1`、それ以外では `~/.config/powershell/Microsoft.PowerShell_profile.ps1` | `if (Test-Path '<cache>') { . '<cache>' }` |
-| nu | `$XDG_CONFIG_HOME/nushell/env.nu`、無ければ `~/.config/nushell/env.nu` | `if ('<cache>' | path exists) { source '<cache>' }` |
+| nu | nushell の設定ディレクトリにある `env.nu`（下の説明を参照） | `if ('<cache>' | path exists) { source '<cache>' }` |
 | clink | なし。clink はスクリプトディレクトリ内の `.lua` をすべて読み込む | なし |
+
+nushell の設定ディレクトリは、`$nu.default-config-dir` が表示する場所です。`XDG_CONFIG_HOME` が絶対パスなら `$XDG_CONFIG_HOME/nushell`、そうでなければ Windows では `%APPDATA%
+ushell`、macOS では `~/Library/Application Support/nushell`、それ以外では `~/.config/nushell` です。runex 0.1.21 以前は、`XDG_CONFIG_HOME` が無いとき、どの環境でも `~/.config/nushell/env.nu` に書いていました。このファイルを、Windows と macOS の nushell は読み込みません。そこに runex の行が残っていると、`runex doctor` が `integration:nu:former_location` で警告します。
 
 ## キャッシュが再生成されるタイミング
 

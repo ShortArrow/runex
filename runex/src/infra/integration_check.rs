@@ -169,6 +169,27 @@ pub(crate) fn check_clink_lua_freshness(current_export: &str, search_paths: &[Pa
     }
 }
 
+/// A warning when `former`, the nu file runex up to 0.1.21 wrote to,
+/// still holds the runex init marker and is not `current`, the file
+/// nushell reads. `None` when there is nothing to report.
+pub(crate) fn check_former_nu_env_file(current: &Path, former: &Path) -> Option<IntegrationCheck> {
+    if former == current {
+        return None;
+    }
+    let content = read_capped_regular_file(former)?;
+    if !content.contains(RUNEX_INIT_MARKER) {
+        return None;
+    }
+    Some(IntegrationCheck::Missing {
+        name: "integration:nu:former_location".into(),
+        detail: format!(
+            "runex lines found in {former}, which nushell does not load here (it loads {current}) — run `runex init nu`, then delete the `{RUNEX_INIT_MARKER}` line and the line after it from {former}",
+            former = sanitize_for_display(&former.display().to_string()),
+            current = sanitize_for_display(&current.display().to_string()),
+        ),
+    })
+}
+
 /// Confirm that the rcfile for `shell` mentions the runex init marker.
 /// `rcfile_override` is for tests; production callers pass `None` and
 /// fall back to [`crate::infra::env::rc_file_for`] with the
@@ -645,6 +666,45 @@ mod tests {
         );
         let r = check_rcfile_marker(Shell::Bash, Some(&p));
         assert!(matches!(r, IntegrationCheck::Ok { .. }), "got {r:?}");
+    }
+
+    /// Given runex lines in the nu file an earlier runex wrote, and a
+    /// different file as the one nushell reads, the check warns and
+    /// names both files.
+    #[test]
+    fn former_nu_env_file_with_the_marker_warns() {
+        let tmp = TempDir::new().unwrap();
+        let former = tmp.path().join("former").join("env.nu");
+        std::fs::create_dir_all(former.parent().unwrap()).unwrap();
+        write(&former, "# runex-init\nif ('/c/integration.nu' | path exists) { source '/c/integration.nu' }\n");
+        let current = tmp.path().join("current").join("env.nu");
+        let r = check_former_nu_env_file(&current, &former).expect("must report the former file");
+        let IntegrationCheck::Missing { name, detail } = r else {
+            panic!("expected a warning row, got {r:?}");
+        };
+        assert_eq!(name, "integration:nu:former_location");
+        assert!(detail.contains("former") && detail.contains("current"), "{detail}");
+        assert!(detail.contains("runex init nu"), "must name the fix: {detail}");
+    }
+
+    #[test]
+    fn former_nu_env_file_without_the_marker_is_silent() {
+        let tmp = TempDir::new().unwrap();
+        let former = tmp.path().join("former.nu");
+        write(&former, "$env.EDITOR = 'vi'\n");
+        let current = tmp.path().join("current.nu");
+        assert!(check_former_nu_env_file(&current, &former).is_none());
+        assert!(check_former_nu_env_file(&current, &tmp.path().join("absent.nu")).is_none());
+    }
+
+    /// Where the former file is the file nushell reads (Linux, or an
+    /// absolute XDG_CONFIG_HOME), the marker there is the live one.
+    #[test]
+    fn former_nu_env_file_that_is_the_current_one_is_silent() {
+        let tmp = TempDir::new().unwrap();
+        let p = tmp.path().join("env.nu");
+        write(&p, "# runex-init\n");
+        assert!(check_former_nu_env_file(&p, &p).is_none());
     }
 
     #[test]

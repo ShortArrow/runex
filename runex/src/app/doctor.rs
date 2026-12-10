@@ -651,8 +651,18 @@ fn integration_marker_checks(sel: &RcfileMarkerSelection) -> Vec<Check> {
     }
     if sel.nu {
         out.push(integration_check_to_check(check_rcfile_marker(Shell::Nu, None)));
+        out.extend(former_nu_env_file_check().map(integration_check_to_check));
     }
     out
+}
+
+/// The warning for runex lines left in the nu file an earlier runex
+/// wrote, when nushell reads a different one on this system.
+fn former_nu_env_file_check() -> Option<crate::infra::integration_check::IntegrationCheck> {
+    use crate::infra::env::{former_nu_env_file_with, rc_file_for, SystemHomeDir};
+    let current = rc_file_for(crate::domain::shell::Shell::Nu, &SystemHomeDir)?;
+    let former = former_nu_env_file_with(&SystemHomeDir)?;
+    crate::infra::integration_check::check_former_nu_env_file(&current, &former)
 }
 
 /// Run the static integration-cache freshness check for each shell.
