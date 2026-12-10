@@ -617,10 +617,11 @@ fn add_appends_after_existing_rules_and_remove_takes_every_rule_of_the_key() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    runex(&["add", "ll", "lsd -la", "--when", "lsd"]);
+    runex(&["add", "ll", "lsd -la"]);
     let listed = runex(&["list", "ll", "--shell", "bash"]);
     assert_eq!(listed.lines().collect::<Vec<_>>(), ["ll\tls -la", "ll\tlsd -la"]);
-    assert!(runex(&["which", "ll", "--shell", "bash"]).contains("ls -la"));
+    let picked = runex(&["which", "ll", "--shell", "bash"]);
+    assert!(picked.contains("ls -la") && !picked.contains("lsd"), "the earlier rule wins: {picked}");
 
     assert!(runex(&["remove", "ll"]).contains("Removed 2 rule(s)"));
     assert!(runex(&["list", "ll", "--shell", "bash"]).trim().is_empty());

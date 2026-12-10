@@ -107,7 +107,7 @@ expand = "git commit -am '{}'"   # {} = 展開後にカーソルが置かれる�
 
 `[keybind]` テーブルが無い設定では、どのキーも束縛されません。`runex init` が書く設定は Space を束縛します。
 
-`runex add` と `runex remove` は設定ファイルを書き換え、シェル連携も更新します。`add` は新しいルールを既存のルールの後ろに足します。そのため、同じ key で条件のないルールが先にあると、そちらが勝ちます。`--when <cmd>` を付けると、新しいルールに `when_command_exists` の条件が付きます。`remove` は、その key を持つルールをすべて削除します。設定ファイルを手で編集したあとは `runex config reload` を実行してください。編集内容がシェル連携に反映されます。
+`runex add` と `runex remove` は設定ファイルを書き換え、シェル連携も更新します。`add` は新しいルールをファイルの末尾に足します。そのため、同じ key で条件のない完全一致のルールがすでにあると、そちらが先に試されます。`--when <cmd>...` を付けると、新しいルールに `when_command_exists` の条件が付きます。`remove` は、その key を持つ `[[abbr]]` のルールをすべて削除します。設定ファイルを手で編集したあとは `runex config reload` を実行してください。編集内容がシェル連携に反映されます。
 
 フィールドの一覧、評価順、上限値は [docs/config-reference.md](config-reference.md) に、場面別の設定例は [docs/recipes.ja.md](recipes.ja.md) にあります。
 
