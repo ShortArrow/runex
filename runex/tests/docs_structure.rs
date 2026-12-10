@@ -222,7 +222,7 @@ fn each_japanese_document_has_the_headings_of_its_english_one() {
 /// off by three or more spaces, and the whole body of a `text` block,
 /// which holds a diagram or prose rather than code.
 fn code_blocks(src: &str) -> Vec<Vec<String>> {
-    let trailing = regex_lite::Regex::new(r"(\s+(#|//|--)\s|\s{3,}\S).*$").unwrap();
+    let trailing = regex_lite::Regex::new(r"(\s+(#|//|--)\s|\s{3,}[^=\s]).*$").unwrap();
     let mut blocks = Vec::new();
     let mut current: Option<Vec<String>> = None;
     let mut prose = false;
@@ -240,7 +240,7 @@ fn code_blocks(src: &str) -> Vec<Vec<String>> {
             (Some(_), false) if prose => {}
             (Some(block), false) => {
                 let t = l.text.trim();
-                if t.is_empty() || t.starts_with('#') || t.starts_with("//") || t.starts_with("--") {
+                if t.is_empty() || t.starts_with('#') || t.starts_with("//") || t.starts_with("-- ") {
                     continue;
                 }
                 block.push(trailing.replace(t, "").to_string());
@@ -316,4 +316,15 @@ mod checker {
         let ja = "```text\nshell adapters（スクリプト）\n```\n";
         assert_eq!(code_blocks(en), code_blocks(ja));
     }
+}
+
+/// What `code_blocks` strips must stay narrow: a value after an
+/// aligned `=` and an option line are code a translation must keep.
+#[test]
+fn code_blocks_keep_aligned_values_and_option_lines() {
+    let doc = "```toml\nkey    = \"ll\"   # a comment\n```\n\n```\n--json     print JSON\n-- a lua comment\nrunex add <key>    add a rule\n```\n";
+    assert_eq!(
+        code_blocks(doc),
+        vec![vec!["key    = \"ll\"".to_string()], vec!["--json".to_string(), "runex add <key>".to_string()]]
+    );
 }
