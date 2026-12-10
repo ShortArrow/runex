@@ -278,7 +278,7 @@ mod tests {
             .unwrap()
             .join("docs/config-reference.md");
         let text = std::fs::read_to_string(&reference).unwrap();
-        let row = format!("| config file | {} MB |", MAX_CONFIG_FILE_BYTES / (1024 * 1024));
+        let row = format!("| config file | {} MiB |", MAX_CONFIG_FILE_BYTES / (1024 * 1024));
         assert!(text.contains(&row), "docs/config-reference.md lacks the row: {row}");
     }
 

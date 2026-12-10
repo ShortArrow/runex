@@ -149,7 +149,7 @@ arguments:
 runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
 
-`--cursor` is the cursor position in the unit the shell itself counts in: characters (Unicode scalar values) for bash, zsh, clink and nu, UTF-16 code units for pwsh. It is not a byte offset.
+`--cursor` is the cursor position as the shell reports it, not a byte offset. runex reads the number from bash, zsh, clink and nu as a count of characters (Unicode scalar values), and the number from pwsh as a count of UTF-16 code units.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.
@@ -406,10 +406,10 @@ Runex validates each field at config load time and rejects invalid values with a
 | `number` — repetition unit | 32 bytes |
 | `{number}` — captured value | `1..=128` |
 | `[[abbr]]` — number of rules | 10 000 |
-| config file | 10 MB |
+| config file | 10 MiB |
 | command line passed to `runex hook` | 16 KiB |
 
-A config past one of these limits fails to load. The last row is not a config limit: when the command line is longer than that, the trigger key inserts a plain space and nothing expands.
+A config past one of these limits fails to load, with two exceptions. A `{number}` value outside its range matches no rule. The last row is not a config limit: given a longer command line, `runex hook` answers with a plain space and expands nothing.
 
 **Rejected characters** (in `key`, `expand`, and `when_command_exists` entries):
 
