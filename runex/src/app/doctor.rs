@@ -355,7 +355,7 @@ const KNOWN_TOP_LEVEL_KEYS: &[&str] = &["version", "keybind", "precache", "abbr"
 const KNOWN_ABBR_KEYS: &[&str] = &["key", "expand", "when_command_exists", "number", "match"];
 
 /// Known keys inside `[keybind]`.
-const KNOWN_KEYBIND_KEYS: &[&str] = &["trigger", "self_insert"];
+const KNOWN_KEYBIND_KEYS: &[&str] = &["trigger", "self_insert", "paste_intercept"];
 
 /// Known keys inside a keybind subtable (e.g. `[keybind.trigger]`).
 const KNOWN_KEYBIND_SUB_KEYS: &[&str] = &["default", "bash", "zsh", "pwsh", "nu"];
@@ -1406,6 +1406,39 @@ trigerr = "space"
             checks.iter().any(|c| c.detail.contains("trigerr") && c.detail.contains("did you mean 'trigger'")),
             "must detect 'trigerr' typo: {:?}", checks
         );
+    }
+
+    /// The config-reference example for pasting in nu.
+    #[test]
+    fn strict_accepts_the_documented_paste_intercept_table() {
+        let toml = "version = 1\n[keybind.paste_intercept]\nnu = \"ctrl-v\"\n";
+        let checks = check_unknown_fields(toml);
+        assert!(checks.is_empty(), "paste_intercept is a real table: {checks:?}");
+    }
+
+    /// Every table `[keybind]` can hold is one strict mode knows, so a
+    /// table added to `KeybindConfig` cannot be reported as a typo.
+    #[test]
+    fn strict_knows_every_keybind_table_the_config_can_hold() {
+        let every_key = crate::domain::model::PerShellKey {
+            default: Some(TriggerKey::Space),
+            ..Default::default()
+        };
+        let full = crate::domain::model::KeybindConfig {
+            trigger: every_key.clone(),
+            self_insert: every_key.clone(),
+            paste_intercept: every_key,
+        };
+        let toml::Value::Table(tables) = toml::Value::try_from(&full).unwrap() else {
+            panic!("KeybindConfig serializes as a table");
+        };
+        for name in tables.keys() {
+            assert!(
+                KNOWN_KEYBIND_KEYS.contains(&name.as_str()),
+                "strict mode would call [keybind.{name}] unknown"
+            );
+        }
+        assert_eq!(tables.len(), KNOWN_KEYBIND_KEYS.len(), "no stale name either");
     }
 
     #[test]
