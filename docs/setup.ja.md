@@ -179,17 +179,18 @@ clink から runex への経路は cmd.exe のコマンドラインだけです�
 
 ```
 $ runex doctor
-[OK]   config_file: found: ~/.config/runex/config.toml
-[OK]   config_parse: config loaded successfully
-[OK]   integration:bash: marker found in ~/.bashrc
-[OK]   integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
-[WARN] integration:pwsh: marker missing in ~/.config/powershell/Microsoft.PowerShell_profile.ps1 — run `runex init pwsh`
-[OK]   integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
-[OK]   integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
-[OK]   integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
-[OK]   integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
-[OK]   integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
-[OK]   command:lsd: 'lsd' found (required by 'ls')
+[OK]  config_file: found: ~/.config/runex/config.toml
+[OK]  config_parse: config loaded successfully
+[OK]  integration:bash: marker found in ~/.bashrc
+[OK]  integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
+[WARN]  integration:pwsh: marker missing in ~/.config/powershell/Microsoft.PowerShell_profile.ps1 — run `runex init pwsh`
+[OK]  integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
+[OK]  integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
+[OK]  integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
+[OK]  integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
+[OK]  integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
+[OK]  integration:clink: no clink integration found — assuming clink is not in use
+[OK]  command:lsd: 'lsd' found (required by 'ls')
 ```
 
 セットアップに関係する行は次のとおりです。
