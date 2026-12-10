@@ -39,18 +39,15 @@ const DOCS: &[&str] = &[
 
 const SHELLS: &[&str] = &["bash", "zsh", "pwsh", "clink", "nu"];
 
-/// Examples that are wrong today, each with the defect it shows. The
-/// test fails if one of them starts passing, so the entry goes with
+/// Defects the examples show today. Each is named by a piece of the
+/// problem text it produces, so an entry excuses that problem and no
+/// other in the same example, and survives the example moving. The
+/// test fails once no example shows an entry, so the entry goes with
 /// the fix.
-const KNOWN_BROKEN: &[(&str, usize, &str)] = &[
-    ("README.md", 138, "self_insert default = shift-space warns for bash and zsh"),
-    ("docs/README.ja.md", 138, "self_insert default = shift-space warns for bash and zsh"),
-    ("docs/config-reference.md", 71, "self_insert default = shift-space warns for bash and zsh"),
-    ("docs/config-reference.md", 95, "doctor --strict calls paste_intercept unknown"),
-    ("docs/recipes.md", 183, "doctor --strict calls paste_intercept unknown"),
-    ("docs/recipes.ja.md", 145, "doctor --strict calls paste_intercept unknown"),
-    ("docs/recipes.md", 218, "a shift-space trigger panics export"),
-    ("docs/recipes.ja.md", 163, "a shift-space trigger panics export"),
+const KNOWN_DEFECTS: &[(&str, &str)] = &[
+    ("unexpected \"warn\" keybind.self_insert", "self_insert default = shift-space warns for bash and zsh"),
+    ("strict.unknown_field.keybind.paste_intercept", "doctor --strict calls paste_intercept unknown"),
+    ("shell_export.rs", "a shift-space trigger panics export"),
 ];
 
 struct Example {
@@ -67,7 +64,7 @@ fn examples() -> Vec<Example> {
         let lines: Vec<&str> = src.lines().collect();
         let mut i = 0;
         while i < lines.len() {
-            if lines[i].trim() == "```toml" {
+            if lines[i].trim().eq_ignore_ascii_case("```toml") {
                 let start = i + 1;
                 let mut end = start;
                 while end < lines.len() && lines[end].trim() != "```" {
@@ -113,9 +110,9 @@ fn runex(dir: &Path, config: &Path, args: &[&str]) -> std::process::Output {
         .expect("run runex")
 }
 
-/// What is wrong with one example, or `None` when it behaves as its
-/// document says.
-fn check(example: &Example) -> Option<String> {
+/// What is wrong with one example, one entry per problem; empty when
+/// it behaves as its document says.
+fn check(example: &Example) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
     std::fs::write(&config, &example.toml).unwrap();
@@ -160,23 +157,26 @@ fn check(example: &Example) -> Option<String> {
         }
     }
 
-    (!problems.is_empty()).then(|| problems.join("\n    "))
+    problems
 }
 
 #[test]
 fn every_toml_example_behaves_as_its_document_says() {
-    let mut unexpected = Vec::new();
-    let mut fixed = Vec::new();
+    let mut report = Vec::new();
+    let mut shown = vec![false; KNOWN_DEFECTS.len()];
     for example in examples() {
-        let known = KNOWN_BROKEN.iter().find(|(d, l, _)| *d == example.doc && *l == example.line);
-        match (check(&example), known) {
-            (Some(p), None) => unexpected.push(format!("{}:{}:\n    {p}", example.doc, example.line)),
-            (None, Some((d, l, why))) => fixed.push(format!("{d}:{l} ({why}) now passes; drop it from KNOWN_BROKEN")),
-            _ => {}
+        for problem in check(&example) {
+            match KNOWN_DEFECTS.iter().position(|(needle, _)| problem.contains(needle)) {
+                Some(i) => shown[i] = true,
+                None => report.push(format!("{}:{}: {problem}", example.doc, example.line)),
+            }
         }
     }
-    let mut report = unexpected;
-    report.extend(fixed);
+    for ((needle, why), shown) in KNOWN_DEFECTS.iter().zip(shown) {
+        if !shown {
+            report.push(format!("no example shows {needle:?} ({why}) any more; drop it from KNOWN_DEFECTS"));
+        }
+    }
     assert!(report.is_empty(), "{}", report.join("\n"));
 }
 
