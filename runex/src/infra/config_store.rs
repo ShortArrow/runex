@@ -271,6 +271,17 @@ mod tests {
     use crate::app::config::load_config;
     use serial_test::serial;
 
+    #[test]
+    fn the_reference_states_the_config_file_size_limit() {
+        let reference = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("docs/config-reference.md");
+        let text = std::fs::read_to_string(&reference).unwrap();
+        let row = format!("| config file | {} MB |", MAX_CONFIG_FILE_BYTES / (1024 * 1024));
+        assert!(text.contains(&row), "docs/config-reference.md lacks the row: {row}");
+    }
+
     /// Filesystem-shape tests for `load_config`. They live here
     /// because what they exercise (the size cap, the FIFO rejection,
     /// the symlink follow rules) is `read_config_source`.

@@ -919,6 +919,39 @@ mod tests {
     use super::*;
     use crate::domain::model::TriggerKey;
 
+    /// The limits table in the config reference shows the values this
+    /// module enforces. `1024` is written `1 024` there.
+    #[test]
+    fn the_reference_lists_every_load_limit() {
+        fn grouped(n: usize) -> String {
+            let digits = n.to_string();
+            let mut out = String::new();
+            for (i, c) in digits.chars().enumerate() {
+                if i > 0 && (digits.len() - i).is_multiple_of(3) {
+                    out.push(' ');
+                }
+                out.push(c);
+            }
+            out
+        }
+        let reference = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("docs/config-reference.md");
+        let text = std::fs::read_to_string(&reference).unwrap();
+        let rows = [
+            format!("| `key` | {} bytes |", grouped(MAX_KEY_BYTES)),
+            format!("| `expand` | {} bytes |", grouped(MAX_EXPAND_BYTES)),
+            format!("| `when_command_exists` — each entry | {} bytes |", grouped(MAX_CMD_BYTES)),
+            format!("| `when_command_exists` — number of entries | {} |", grouped(MAX_CMD_LIST_LEN)),
+            format!("| `number` — repetition unit | {} bytes |", grouped(MAX_NUMBER_UNIT_BYTES)),
+            format!("| `[[abbr]]` — number of rules | {} |", grouped(MAX_ABBR_RULES)),
+        ];
+        for row in rows {
+            assert!(text.contains(&row), "docs/config-reference.md lacks the row: {row}");
+        }
+    }
+
     mod parsing {
         use super::*;
 

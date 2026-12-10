@@ -146,8 +146,10 @@ hidden subcommand `runex hook`, passing the current buffer and cursor as
 arguments:
 
 ```
-runex hook --shell <shell> --line=<buffer> --cursor <byte_offset>
+runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
+
+`--cursor` is the cursor position in the unit the shell itself counts in: characters (Unicode scalar values) for bash, zsh, clink and nu, UTF-16 code units for pwsh. It is not a byte offset.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.
@@ -403,6 +405,11 @@ Runex validates each field at config load time and rejects invalid values with a
 | `when_command_exists` — number of entries | 64 |
 | `number` — repetition unit | 32 bytes |
 | `{number}` — captured value | `1..=128` |
+| `[[abbr]]` — number of rules | 10 000 |
+| config file | 10 MB |
+| command line passed to `runex hook` | 16 KiB |
+
+A config past one of these limits fails to load. The last row is not a config limit: when the command line is longer than that, the trigger key inserts a plain space and nothing expands.
 
 **Rejected characters** (in `key`, `expand`, and `when_command_exists` entries):
 
@@ -588,8 +595,10 @@ $ runex doctor --strict
 [OK]    config_file: found: ~/.config/runex/config.toml
 [OK]    config_parse: config loaded successfully
 [WARN]  strict.unknown_field.abr: unknown top-level field 'abr' (did you mean 'abbr'?)
-[WARN]  strict.unknown_field.abbr[1].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)
+[WARN]  strict.unknown_field.abbr[0].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)
 ```
+
+The two numbers in the last row name the same rule: a `strict.*` check id counts rules from 0, while its message counts from 1, as the `config_validation.*` ids do.
 
 ### `runex add` / `runex remove` / `runex config reload`
 
