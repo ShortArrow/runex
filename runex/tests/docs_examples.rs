@@ -47,7 +47,7 @@ const SHELLS: &[&str] = &["bash", "zsh", "pwsh", "clink", "nu"];
 const KNOWN_DEFECTS: &[(&str, &str)] = &[
     ("unexpected \"warn\" keybind.self_insert", "self_insert default = shift-space warns for bash and zsh"),
     ("strict.unknown_field.keybind.paste_intercept", "doctor --strict calls paste_intercept unknown"),
-    ("shell_export.rs", "a shift-space trigger panics export"),
+    ("ShiftSpace cannot be used as a trigger", "a shift-space trigger panics export"),
 ];
 
 struct Example {
@@ -149,7 +149,13 @@ fn check(example: &Example) -> Vec<String> {
         match out.status.code() {
             Some(101) => problems.push(format!(
                 "export {shell} panicked: {}",
-                String::from_utf8_lossy(&out.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("")
+                // The location line, then the message line.
+                String::from_utf8_lossy(&out.stderr)
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
             )),
             Some(0) => {}
             code if loads => problems.push(format!("export {shell} exited {code:?}")),
