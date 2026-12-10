@@ -100,7 +100,7 @@ pub(crate) fn integration_line(shell: Shell, cache_path: &str) -> String {
             // nothing (nushell 0.102 and later).
             let safe = sanitize_nu_cache_path_literal(cache_path);
             format!(
-                "const runex_integration = if ('{safe}' | path exists) {{ '{safe}' }} else {{ null }}; source $runex_integration"
+                "const __runex_integration = if ('{safe}' | path exists) {{ '{safe}' }} else {{ null }}; source $__runex_integration"
             )
         }
         Shell::Clink => format!(
@@ -167,8 +167,8 @@ mod tests {
         let line = integration_line(Shell::Nu, "/home/u/.cache/runex/integration.nu");
         assert_eq!(
             line,
-            "const runex_integration = if ('/home/u/.cache/runex/integration.nu' | path exists) \
-             { '/home/u/.cache/runex/integration.nu' } else { null }; source $runex_integration"
+            "const __runex_integration = if ('/home/u/.cache/runex/integration.nu' | path exists) \
+             { '/home/u/.cache/runex/integration.nu' } else { null }; source $__runex_integration"
         );
         assert!(!line.contains('\n'), "init's block is the marker and one line");
     }

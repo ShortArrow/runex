@@ -176,6 +176,13 @@ pub(crate) fn check_former_nu_env_file(current: &Path, former: &Path) -> Option<
     if former == current {
         return None;
     }
+    // The same file can be reached by two spellings: a relative
+    // XDG_CONFIG_HOME, or one config directory symlinked to the other.
+    if let (Ok(a), Ok(b)) = (former.canonicalize(), current.canonicalize())
+        && a == b
+    {
+        return None;
+    }
     let content = read_capped_regular_file(former)?;
     if !content.contains(RUNEX_INIT_MARKER) {
         return None;
@@ -266,7 +273,7 @@ pub(crate) fn check_rcfile_marker(shell: Shell, rcfile_override: Option<&Path>) 
         return IntegrationCheck::Outdated {
             name,
             detail: format!(
-                "{rcfile} sources the cache inside an `if`, which nushell resolves before the `if` runs, so a missing cache stops env.nu from loading — replace that line with: {expected_line}",
+                "the line under `{RUNEX_INIT_MARKER}` in {rcfile} sources the cache inside an `if`, which nushell resolves before the `if` runs, so a missing cache stops env.nu from loading — replace that line with: {expected_line}",
                 rcfile = sanitize_for_display(&path.display().to_string()),
             ),
             path,
@@ -400,16 +407,17 @@ fn contains_expected_line(content: &str, expected_line: &str) -> bool {
         .any(|l| l.trim() == expected)
 }
 
-/// `true` iff `content` has a non-comment line of the shape runex up
-/// to 0.1.21 wrote for nu: `if ('<cache>' | path exists) { source
-/// '<cache>' }`. nushell resolves `source` while it parses the file,
-/// before the `if` runs, so a missing cache stops `env.nu` from
-/// loading.
+/// `true` iff the line under a `# runex-init` marker has the shape
+/// runex up to 0.1.21 wrote for nu: `if ('<cache>' | path exists) {
+/// source '<cache>' }`. nushell resolves `source` while it parses the
+/// file, before the `if` runs, so a missing cache stops `env.nu` from
+/// loading. A line of that shape anywhere else is the user's own.
 pub(crate) fn nu_sources_inside_if(content: &str) -> bool {
-    normalize_newlines(content)
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .any(|l| l.contains("path exists) { source "))
+    let normalized = normalize_newlines(content);
+    let lines: Vec<&str> = normalized.lines().collect();
+    lines.windows(2).any(|pair| {
+        pair[0].trim() == RUNEX_INIT_MARKER && pair[1].contains("path exists) { source ")
+    })
 }
 
 /// `true` iff `content` contains a non-comment line that mentions the
@@ -729,6 +737,20 @@ mod tests {
         assert!(check_former_nu_env_file(&p, &p).is_none());
     }
 
+    /// A relative `XDG_CONFIG_HOME`, or a config directory that is a
+    /// symlink to the other one, names the live file by another path.
+    /// Following the warning there would delete the working lines.
+    #[test]
+    fn former_nu_env_file_that_is_the_current_one_by_another_path_is_silent() {
+        let tmp = TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join("sub")).unwrap();
+        let p = tmp.path().join("env.nu");
+        write(&p, "# runex-init\n");
+        let other_spelling = tmp.path().join("sub").join("..").join("env.nu");
+        assert_ne!(p, other_spelling, "the two paths must differ as written");
+        assert!(check_former_nu_env_file(&p, &other_spelling).is_none());
+    }
+
     /// Given the nu line an earlier runex wrote, the marker check
     /// warns and shows the line to put in its place.
     #[test]
@@ -740,7 +762,7 @@ mod tests {
         let IntegrationCheck::Outdated { detail, .. } = r else {
             panic!("expected Outdated, got {r:?}");
         };
-        assert!(detail.contains("source $runex_integration"), "must show the replacement: {detail}");
+        assert!(detail.contains("source $__runex_integration"), "must show the replacement: {detail}");
     }
 
     #[test]
@@ -1207,6 +1229,18 @@ mod tests {
         fn nu_source_inside_if_is_found() {
             let content = "# runex-init\nif ('/cache/integration.nu' | path exists) { source '/cache/integration.nu' }\n";
             assert!(nu_sources_inside_if(content));
+        }
+
+        /// Only the line init wrote, the one under the marker, is
+        /// runex's to report. The user's own line of the same shape
+        /// is not, wherever it sits.
+        #[test]
+        fn nu_source_inside_if_elsewhere_in_the_file_is_the_users_own() {
+            let current = crate::domain::integration::integration_line(Shell::Nu, "/cache/integration.nu");
+            let content = format!(
+                "if ('/etc/mine.nu' | path exists) {{ source '/etc/mine.nu' }}\n\n# runex-init\n{current}\nif ('/etc/more.nu' | path exists) {{ source '/etc/more.nu' }}\n"
+            );
+            assert!(!nu_sources_inside_if(&content));
         }
 
         #[test]

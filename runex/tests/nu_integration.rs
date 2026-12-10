@@ -254,11 +254,21 @@ if ($out | is-empty) {{
             return;
         }
         let home = NuHome::init(true);
+        // The cache changes nothing a script can see, so give it a
+        // line that shows it was sourced.
+        let cache = home.dir.path().join("cache").join("runex").join("integration.nu");
+        let mut script = std::fs::read_to_string(&cache)
+            .unwrap_or_else(|e| panic!("init must write {}: {e}", cache.display()));
+        script.push_str("\nprint cache-was-sourced\n");
+        std::fs::write(&cache, script).unwrap();
+
         let with_cache = home.run_env_nu();
+        let stdout = String::from_utf8_lossy(&with_cache.stdout);
         assert!(
             with_cache.status.success()
-                && String::from_utf8_lossy(&with_cache.stdout).contains("after-env-nu"),
-            "with the cache present:\n{}",
+                && stdout.contains("cache-was-sourced")
+                && stdout.contains("after-env-nu"),
+            "with the cache present:\nstdout:\n{stdout}\nstderr:\n{}",
             String::from_utf8_lossy(&with_cache.stderr),
         );
 
