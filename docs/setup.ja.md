@@ -210,4 +210,4 @@ WARN の行には、直すためのコマンドが必ず書かれています。
 5. **pwsh で marker found と出るのに Space が効かない。** 順に、PSReadLine が読み込まれていない（`Get-Module PSReadLine` が何も出さない）、5.1 の実行ポリシーが `Restricted`、`AllSigned` が新しい PSReadLine を拒否している、のいずれか。対処のコマンドは [PowerShell の節](#powershell) にある。
 6. **pwsh で `__runex_queued_key_count` が認識されない。** キャッシュファイルにヘッダーが 2 つある。`runex export pwsh` の出力に別のヘッダーを連結したときに起きる。対話ガードが関数定義を読み飛ばすので、`runex init pwsh` でキャッシュを書き直す。
 7. **手で追加したルールが効かない。** `runex config reload` を実行して新しいシェルを開く。`[keybind]` の編集には常に必要で、`[[abbr]]` の編集は略語の表がキャッシュに入る Git Bash で必要になる。
-8. **設定に書いたルールが効かず、`runex which <key>` が `no rule found` と答える。** `[[abr]]` や `expad` のように表や項目の名前を書き間違えると、エラーにならずに読み飛ばされ、`runex doctor` には何も出ない。`runex doctor --strict` を実行すると、知らない名前を、似た正しい名前と一緒に列挙する。
+8. **設定に書いたルールが効かず、`runex which <key>` が `no rule found` と答える。** `[[abr]]` のように表の名前を書き間違えると、エラーにならずに読み飛ばされ、`runex doctor` には何も出ない。`when_comand_exists` のように省略できる項目の名前を間違えたときも同じように読み飛ばされ、そのルールは条件なしで展開される。`runex doctor --strict` を実行すると、知らない名前を列挙し、近い名前があればそれも示す。

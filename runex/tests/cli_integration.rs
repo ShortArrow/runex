@@ -459,7 +459,8 @@ fn only_strict_doctor_names_a_misspelled_table() {
     assert!(stdout.contains("no rule found"), "the rule must be missing: {stdout}");
 
     let (plain, _, _) = run(&["doctor", "--no-shell-aliases", "--json"], Some(cfg.path()), None);
-    assert!(!plain.contains("unknown"), "plain doctor is silent about the typo: {plain}");
+    assert!(plain.contains("config_parse"), "doctor must have run: {plain}");
+    assert!(!plain.contains("strict."), "plain doctor is silent about the typo: {plain}");
 
     let (strict, _, _) =
         run(&["doctor", "--strict", "--no-shell-aliases", "--json"], Some(cfg.path()), None);
