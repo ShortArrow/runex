@@ -52,7 +52,7 @@ exec $SHELL                        # 3. 新しいシェルで連携を読み込�
 gst<Space>                         # 4. git status に展開される
 ```
 
-手順 3 は bash と zsh のものです。PowerShell では `. $PROFILE` を実行し、nushell では `exec nu` を実行します。Clink では新しい cmd のウィンドウを開きます。`runex init` は、設定したシェルに合った手順を表示します。
+手順 3 は bash と zsh のものです。PowerShell 7 では `. $PROFILE` を実行し、nushell では `exec nu` を実行します。Clink では新しい cmd のウィンドウを開きます。`runex init` は、設定したシェルに合った手順を表示します。
 
 `runex init` が書く設定には、`gst` を `git status` にするサンプルが 1 件入っています。これを自分のルールに置き換えてください。コピーして使える設定例は [docs/recipes.ja.md](recipes.ja.md) にあります。
 

@@ -166,8 +166,12 @@ mod tests {
             let text = std::fs::read_to_string(root.join(quickstart))
                 .unwrap_or_else(|e| panic!("read {quickstart}: {e}"));
             assert!(text.contains("exec $SHELL"), "{quickstart} no longer shows the bash step");
-            for step in ["`. $PROFILE`", "`exec nu`", "cmd"] {
-                assert!(text.contains(step), "{quickstart} shows `exec $SHELL` without {step}");
+            let other_shells = text
+                .lines()
+                .find(|l| l.contains("`. $PROFILE`"))
+                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `. $PROFILE`"));
+            for step in ["`exec nu`", "Clink"] {
+                assert!(other_shells.contains(step), "{quickstart}: {other_shells:?} lacks {step}");
             }
         }
     }

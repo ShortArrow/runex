@@ -30,7 +30,7 @@ exec $SHELL
 gst<Space>        # expands to: git status
 ```
 
-`exec $SHELL` is for bash and zsh. In PowerShell run `. $PROFILE`, in nushell `exec nu`, and with Clink open a new cmd window. `runex init` prints the step for the shell it set up.
+`exec $SHELL` is for bash and zsh. In PowerShell 7 run `. $PROFILE`, in nushell `exec nu`, and with Clink open a new cmd window. `runex init` prints the step for the shell it set up.
 
 ## Documentation
 
