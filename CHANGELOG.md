@@ -17,6 +17,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error drop a carriage return that does not end a CRLF line, so text
   in the config file cannot overwrite what the terminal already shows.
   CRLF files print unchanged.
+- `runex export nu` no longer panics when `[keybind.trigger]` sets
+  `nu = "shift-space"`, the setting the recipes suggest for pasting in
+  nu. It built the bash, zsh, pwsh and clink bindings too, and their
+  key tables had no entry for Shift+Space.
+- A `"shift-space"` trigger for pwsh binds Shift+Space, as the docs
+  say it does; `runex export pwsh` panicked. For bash, zsh and clink,
+  which cannot name the key, the export binds no trigger and
+  `runex doctor` warns under `keybind.trigger`; those exports panicked
+  too.
+- Text that runex places into one shell's script, such as a `--bin`
+  path or an abbreviation's expansion in the bash script, keeps another
+  shell's template placeholder (for example `{NU_BIN}`) as written.
+  It was replaced a second time.
+- From Git Bash, runex detects bash. It detected pwsh: Git Bash passes
+  `$SHELL` to Windows programs as a path ending in `bash.exe`, the name
+  did not match, and detection fell back to `PSModulePath`. This
+  changes `runex init` without a shell name, which set up pwsh, and
+  `expand`, `which`, `list` and `timings` without `--shell`, which
+  applied pwsh's rules. A pwsh started from inside Git Bash inherits
+  `$SHELL` and is now detected as bash; name the shell there
+  (`runex init pwsh`).
+- `runex init nu` writes to the `env.nu` nushell loads. On Windows and
+  macOS without `XDG_CONFIG_HOME` it wrote to
+  `~/.config/nushell/env.nu`, which nushell does not load there, so the
+  integration never loaded. The file is now `env.nu` in `$XDG_CONFIG_HOME/nushell` when
+  that variable holds an absolute path, else in `%APPDATA%\nushell` on
+  Windows, `~/Library/Application Support/nushell` on macOS and
+  `~/.config/nushell` elsewhere. `runex doctor` checks the same file,
+  and warns under `integration:nu:former_location` when the old file
+  still holds the runex lines.
+- The line `runex init nu` writes no longer stops nushell from loading
+  `env.nu` when the cache file is missing. Nushell resolves `source`
+  while it parses the file, so the `if (… | path exists)` around it
+  guarded nothing. The new line checks in a `const` and sources `null`
+  when the cache is absent, which needs nushell 0.102 or later.
+  `runex init` does not rewrite a line it wrote before: `runex doctor`
+  warns under `integration:nu` when the old line is present and prints
+  its replacement.
 - `runex doctor --strict` accepts `[keybind.paste_intercept]`. It
   reported the table, which the reference documents, as an unknown
   field.
