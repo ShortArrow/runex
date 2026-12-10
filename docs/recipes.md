@@ -523,7 +523,8 @@ Pass the key as a positional argument to `runex list` and only the
 rules with that key are printed. The match is exact and
 case-sensitive: `runex list ll` does not also print `ll.`. A key with
 several rules (see recipe 3) prints one line per rule, in the order
-they are tried. A non-match is silent: `runex list nope` exits 0 with
+they appear in the config. A rule with no expansion for the current
+shell is left out; `--shell` picks another shell. A non-match is silent: `runex list nope` exits 0 with
 no output, which is the shape a `[[ -z "$(runex list X)" ]]` script
 needs.
 
@@ -537,11 +538,12 @@ runex list ll --json
 ```
 
 To find a key you only half remember, filter the full list:
-`runex list | grep ll`. `runex which <token>` answers a different
+`runex list | grep ll`, which searches the expansions as well as the
+keys. `runex which <token>` answers a different
 question: what the token you type expands to. It matches the way
 expansion does, so `runex which l` finds nothing, while a token that a
 glob or regex key covers is found. Add `--why` to see each rule that was
-tried and the `when_command_exists` result that skipped it.
+tried and why it was skipped.
 
 ---
 
