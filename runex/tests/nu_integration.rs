@@ -156,4 +156,129 @@ if ($out | is-empty) {{
         // position, so just insert a space.
         assert_eq!(run_nu(&config, "echo gcm", 8), "echo gcm |9");
     }
+
+    /// `runex init nu --yes` in a home of its own. `xdg_config_home`
+    /// is passed to both runex and nu when given, and removed from
+    /// both when not.
+    struct NuHome {
+        dir: tempfile::TempDir,
+        xdg_config_home: Option<std::path::PathBuf>,
+    }
+
+    impl NuHome {
+        fn init(with_xdg_config_home: bool) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let xdg_config_home = with_xdg_config_home.then(|| dir.path().join("xdg"));
+            let home = Self { dir, xdg_config_home };
+            let config = home.dir.path().join("config.toml");
+            let out = home
+                .scoped(Command::new(bin_path()))
+                .args(["--config", config.to_str().unwrap(), "init", "nu", "--yes"])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "init nu must succeed\nstdout:\n{}\nstderr:\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr),
+            );
+            home
+        }
+
+        fn scoped(&self, mut cmd: Command) -> Command {
+            cmd.env("HOME", self.dir.path())
+                .env("XDG_CACHE_HOME", self.dir.path().join("cache"))
+                .env_remove("XDG_CONFIG_HOME")
+                .env_remove("RUNEX_CONFIG");
+            if let Some(xdg) = &self.xdg_config_home {
+                cmd.env("XDG_CONFIG_HOME", xdg);
+            }
+            cmd
+        }
+
+        /// The directory this nu loads `env.nu` from.
+        fn nu_config_dir(&self) -> std::path::PathBuf {
+            let out = self
+                .scoped(Command::new("nu"))
+                .args(["--no-config-file", "-c", "print $nu.default-config-dir"])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().into()
+        }
+
+        /// Run the `env.nu` init wrote, then print a line, so the
+        /// output shows whether nu got past the file.
+        fn run_env_nu(&self) -> std::process::Output {
+            let env_nu = self.nu_config_dir().join("env.nu");
+            let script = self.dir.path().join("run_env.nu");
+            let written = std::fs::read_to_string(&env_nu)
+                .unwrap_or_else(|e| panic!("init must write {}: {e}", env_nu.display()));
+            std::fs::write(&script, format!("{written}\nprint after-env-nu\n")).unwrap();
+            self.scoped(Command::new("nu"))
+                .arg("--no-config-file")
+                .arg(&script)
+                .output()
+                .unwrap()
+        }
+    }
+
+    /// init writes its lines where this nu looks for `env.nu`, with
+    /// and without `XDG_CONFIG_HOME`. Without it the directory is the
+    /// platform's own (`~/Library/Application Support/nushell` on
+    /// macOS), which is what nu reports here.
+    #[test]
+    fn init_writes_env_nu_where_nu_loads_it() {
+        if !nu_available() {
+            eprintln!("skipping: nu not found on PATH");
+            return;
+        }
+        for with_xdg_config_home in [false, true] {
+            let home = NuHome::init(with_xdg_config_home);
+            let env_nu = home.nu_config_dir().join("env.nu");
+            let written = std::fs::read_to_string(&env_nu).unwrap_or_else(|e| {
+                panic!("XDG_CONFIG_HOME set: {with_xdg_config_home}; no {}: {e}", env_nu.display())
+            });
+            assert!(written.contains("# runex-init"), "{written}");
+        }
+    }
+
+    /// The lines init writes load in nu while the cache exists, and
+    /// still let nu through once the cache is gone. nu resolves
+    /// `source` while it parses, so a guard that runs later would stop
+    /// here with "File not found".
+    #[test]
+    fn env_nu_lines_survive_a_missing_cache() {
+        if !nu_available() {
+            eprintln!("skipping: nu not found on PATH");
+            return;
+        }
+        let home = NuHome::init(true);
+        // The cache changes nothing a script can see, so give it a
+        // line that shows it was sourced.
+        let cache = home.dir.path().join("cache").join("runex").join("integration.nu");
+        let mut script = std::fs::read_to_string(&cache)
+            .unwrap_or_else(|e| panic!("init must write {}: {e}", cache.display()));
+        script.push_str("\nprint cache-was-sourced\n");
+        std::fs::write(&cache, script).unwrap();
+
+        let with_cache = home.run_env_nu();
+        let stdout = String::from_utf8_lossy(&with_cache.stdout);
+        assert!(
+            with_cache.status.success()
+                && stdout.contains("cache-was-sourced")
+                && stdout.contains("after-env-nu"),
+            "with the cache present:\nstdout:\n{stdout}\nstderr:\n{}",
+            String::from_utf8_lossy(&with_cache.stderr),
+        );
+
+        std::fs::remove_dir_all(home.dir.path().join("cache")).unwrap();
+        let without_cache = home.run_env_nu();
+        assert!(
+            without_cache.status.success()
+                && String::from_utf8_lossy(&without_cache.stdout).contains("after-env-nu"),
+            "with the cache removed:\n{}",
+            String::from_utf8_lossy(&without_cache.stderr),
+        );
+    }
 }

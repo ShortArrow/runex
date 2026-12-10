@@ -193,15 +193,64 @@ pub(crate) fn rc_file_for(shell: Shell, env: &dyn HomeDirResolver) -> Option<Pat
             };
             Some(base.join("Microsoft.PowerShell_profile.ps1"))
         }
-        Shell::Nu => {
-            // Nu's `env.nu` lives under XDG_CONFIG_HOME (or
-            // ~/.config). Both knobs come from the same resolver so
-            // tests can drive them from one closure.
-            let cfg = xdg_config_home_with(env).unwrap_or_else(|| home.join(".config"));
-            Some(cfg.join("nushell").join("env.nu"))
-        }
+        Shell::Nu => nu_config_dir_on(NuHostOs::current(), env).map(|dir| dir.join("env.nu")),
         Shell::Clink => None,
     }
+}
+
+/// The operating systems nushell gives different default config
+/// directories. A value rather than `cfg!` so every default can be
+/// tested on any host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NuHostOs {
+    Windows,
+    MacOs,
+    Other,
+}
+
+impl NuHostOs {
+    pub(crate) fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// The directory nushell reads `env.nu` and `config.nu` from
+/// (`$nu.default-config-dir`), by nushell's own rule:
+/// `$XDG_CONFIG_HOME/nushell` when the variable holds an absolute
+/// path, else `nushell` under the platform's config directory —
+/// `%APPDATA%` on Windows, `~/Library/Application Support` on macOS,
+/// `~/.config` elsewhere. nushell reports a relative `XDG_CONFIG_HOME`
+/// as invalid and uses the default.
+pub(crate) fn nu_config_dir_on(os: NuHostOs, env: &dyn HomeDirResolver) -> Option<PathBuf> {
+    if let Some(xdg) = env.env_var("XDG_CONFIG_HOME").map(PathBuf::from)
+        && xdg.is_absolute()
+    {
+        return Some(xdg.join("nushell"));
+    }
+    let base = match os {
+        NuHostOs::Windows => match env.env_var("APPDATA") {
+            Some(appdata) => PathBuf::from(appdata),
+            None => env.home_dir()?.join("AppData").join("Roaming"),
+        },
+        NuHostOs::MacOs => env.home_dir()?.join("Library").join("Application Support"),
+        NuHostOs::Other => env.home_dir()?.join(".config"),
+    };
+    Some(base.join("nushell"))
+}
+
+/// Where runex up to 0.1.21 wrote the nu integration lines:
+/// `nushell/env.nu` under `XDG_CONFIG_HOME` whatever it held, else
+/// under `~/.config`. nushell does not read that file on Windows or
+/// macOS unless `XDG_CONFIG_HOME` points there, so doctor looks here
+/// for lines a past `runex init nu` left behind.
+pub(crate) fn former_nu_env_file_with(env: &dyn HomeDirResolver) -> Option<PathBuf> {
+    xdg_config_home_with(env).map(|cfg| cfg.join("nushell").join("env.nu"))
 }
 
 #[cfg(test)]
@@ -376,25 +425,116 @@ mod tests {
             assert_eq!(p, PathBuf::from("/test/home/.zshrc"));
         }
 
+        /// A path the host treats as absolute, which is what nushell
+        /// requires of `XDG_CONFIG_HOME`.
+        const ABSOLUTE_XDG: &str = if cfg!(windows) { r"C:\test\xdg" } else { "/test/xdg" };
+
         #[test]
-        fn nu_honours_xdg_config_home_from_resolver() {
-            // When XDG_CONFIG_HOME is explicitly set, nu's env.nu
-            // sits under it — not under $HOME/.config. This is the
-            // codex-flagged failure mode: the production fallback
-            // path silently ignored the env var on Windows.
+        fn nu_uses_an_absolute_xdg_config_home_on_every_platform() {
+            for os in [NuHostOs::Windows, NuHostOs::MacOs, NuHostOs::Other] {
+                let env = map_env(HashMap::from([
+                    ("HOME", "/test/home"),
+                    ("APPDATA", "/test/appdata"),
+                    ("XDG_CONFIG_HOME", ABSOLUTE_XDG),
+                ]));
+                assert_eq!(
+                    nu_config_dir_on(os, &env),
+                    Some(PathBuf::from(ABSOLUTE_XDG).join("nushell")),
+                    "{os:?}"
+                );
+            }
+        }
+
+        /// nushell reports a relative `XDG_CONFIG_HOME` as invalid and
+        /// uses the platform default.
+        #[test]
+        fn nu_ignores_a_relative_xdg_config_home() {
             let env = map_env(HashMap::from([
                 ("HOME", "/test/home"),
-                ("XDG_CONFIG_HOME", "/test/xdg"),
+                ("XDG_CONFIG_HOME", "relative/xdg"),
             ]));
-            let p = rc_file_for(Shell::Nu, &env).expect("nu rcfile must resolve");
-            assert_eq!(p, PathBuf::from("/test/xdg/nushell/env.nu"));
+            assert_eq!(
+                nu_config_dir_on(NuHostOs::Other, &env),
+                Some(PathBuf::from("/test/home/.config/nushell"))
+            );
         }
 
         #[test]
-        fn nu_falls_back_to_home_config_when_xdg_unset() {
+        fn nu_default_on_windows_is_appdata() {
+            let env = map_env(HashMap::from([
+                ("USERPROFILE", "/test/home"),
+                ("APPDATA", "/test/appdata"),
+            ]));
+            assert_eq!(
+                nu_config_dir_on(NuHostOs::Windows, &env),
+                Some(PathBuf::from("/test/appdata/nushell"))
+            );
+        }
+
+        #[test]
+        fn nu_default_on_windows_without_appdata_is_under_home() {
+            let env = map_env(HashMap::from([("USERPROFILE", "/test/home")]));
+            assert_eq!(
+                nu_config_dir_on(NuHostOs::Windows, &env),
+                Some(PathBuf::from("/test/home").join("AppData").join("Roaming").join("nushell"))
+            );
+        }
+
+        #[test]
+        fn nu_default_on_macos_is_application_support() {
             let env = map_env(HashMap::from([("HOME", "/test/home")]));
-            let p = rc_file_for(Shell::Nu, &env).expect("nu rcfile must resolve");
-            assert_eq!(p, PathBuf::from("/test/home/.config/nushell/env.nu"));
+            assert_eq!(
+                nu_config_dir_on(NuHostOs::MacOs, &env),
+                Some(
+                    PathBuf::from("/test/home")
+                        .join("Library")
+                        .join("Application Support")
+                        .join("nushell")
+                )
+            );
+        }
+
+        #[test]
+        fn nu_default_elsewhere_is_dot_config() {
+            let env = map_env(HashMap::from([("HOME", "/test/home")]));
+            assert_eq!(
+                nu_config_dir_on(NuHostOs::Other, &env),
+                Some(PathBuf::from("/test/home/.config/nushell"))
+            );
+        }
+
+        #[test]
+        fn nu_rcfile_is_env_nu_in_the_hosts_nu_config_dir() {
+            let env = map_env(HashMap::from([
+                ("HOME", "/test/home"),
+                ("APPDATA", "/test/appdata"),
+            ]));
+            assert_eq!(
+                rc_file_for(Shell::Nu, &env),
+                nu_config_dir_on(NuHostOs::current(), &env).map(|d| d.join("env.nu"))
+            );
+        }
+
+        /// Where runex up to 0.1.21 wrote the nu lines: under
+        /// `XDG_CONFIG_HOME` whatever it held, else `~/.config`.
+        #[test]
+        fn former_nu_env_file_ignores_the_platform() {
+            let env = map_env(HashMap::from([
+                ("HOME", "/test/home"),
+                ("APPDATA", "/test/appdata"),
+            ]));
+            assert_eq!(
+                former_nu_env_file_with(&env),
+                Some(PathBuf::from("/test/home/.config/nushell/env.nu"))
+            );
+            let env = map_env(HashMap::from([
+                ("HOME", "/test/home"),
+                ("XDG_CONFIG_HOME", "relative/xdg"),
+            ]));
+            assert_eq!(
+                former_nu_env_file_with(&env),
+                Some(PathBuf::from("relative/xdg/nushell/env.nu"))
+            );
         }
 
         #[test]
