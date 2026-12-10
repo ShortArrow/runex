@@ -468,7 +468,8 @@ two commands, depending on the key you press.
 
 It does not see an alias from your rc file or profile. The check
 starts bash with `--norc --noprofile` and pwsh with `-NoProfile`, so
-that a health check never runs your startup code.
+it reads neither. The line above is the Windows one: `ls` is a built-in
+alias in PowerShell there, and not on Linux or macOS.
 
 You have two ways out:
 
@@ -485,7 +486,7 @@ when_command_exists = ["lsd"]
 unalias ls 2>/dev/null
 ```
 
-In PowerShell, option B is `Remove-Alias ls` in your profile.
+In PowerShell, option B is `Remove-Item Alias:ls` in your profile.
 
 **Try it:** after option A, run `runex doctor` again. The warning is
 gone. After option B it stays, because the check does not read your

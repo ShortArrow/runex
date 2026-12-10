@@ -356,7 +356,7 @@ expand = "kubectl logs -f"
 [WARN]  shell:pwsh:key:ls: conflicts with existing alias 'ls' -> Get-ChildItem
 ```
 
-rc ファイルやプロファイルに書いた alias は、この検査には見えません。検査は bash を `--norc --noprofile` で、pwsh を `-NoProfile` で起動します。診断が起動時のコードを実行しないようにするためです。
+rc ファイルやプロファイルに書いた alias は、この検査には見えません。検査は bash を `--norc --noprofile` で、pwsh を `-NoProfile` で起動するので、どちらも読みません。上の行は Windows のものです。`ls` が PowerShell の組み込み alias なのは Windows だけで、Linux と macOS では違います。
 
 対処は 2 つあります。
 
@@ -373,7 +373,7 @@ when_command_exists = ["lsd"]
 unalias ls 2>/dev/null
 ```
 
-PowerShell では、B はプロファイルに書く `Remove-Alias ls` です。
+PowerShell では、B はプロファイルに書く `Remove-Item Alias:ls` です。
 
 **動作:** A のあとで `runex doctor` を再実行すると、警告が消えます。B のあとでは警告が残ります。検査がプロファイルを読まないためです。`runex doctor --no-shell-aliases` で、これらの行を出さないようにできます。
 
