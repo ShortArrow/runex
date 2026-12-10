@@ -64,6 +64,8 @@ bash    = "alt-space"   # bash uses Alt+Space; other shells use Space
 | `"shift-space"` | Shift + Space (pwsh and nu only) |
 | `"ctrl-v"` | Ctrl + V (`[keybind.paste_intercept]` only — see below) |
 
+> **Note:** A `"shift-space"` trigger that reaches bash, zsh or clink, directly or through `default`, binds no key there, and `runex doctor` warns under `keybind.trigger`. Terminals send Shift+Space to those shells as a plain space.
+
 ### `[keybind.self_insert]`
 
 Binds a key to plain-space insertion, bypassing expansion entirely. Useful when the trigger key has a modifier variant that would otherwise fall through to the expansion handler.
