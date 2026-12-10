@@ -91,8 +91,17 @@ pub(crate) fn integration_line(shell: Shell, cache_path: &str) -> String {
             // hostile `XDG_CACHE_HOME`, the worst case is the nu
             // parser rejecting the line at load time (visible as a
             // doctor WARN, not silent breakage).
+            //
+            // nushell resolves `source` while it parses the file,
+            // before any `if` runs, so `if (.. | path exists) { source
+            // .. }` fails with "File not found" when the cache is
+            // missing and stops `env.nu` from loading. A `const` is
+            // evaluated at parse time too, and `source null` does
+            // nothing (nushell 0.102 and later).
             let safe = sanitize_nu_cache_path_literal(cache_path);
-            format!("if ('{safe}' | path exists) {{ source '{safe}' }}")
+            format!(
+                "const __runex_integration = if ('{safe}' | path exists) {{ '{safe}' }} else {{ null }}; source $__runex_integration"
+            )
         }
         Shell::Clink => format!(
             "-- runex clink integration is auto-loaded from {}",
@@ -148,6 +157,20 @@ mod tests {
             line.contains("path exists") && line.contains("source"),
             "nu line must check path exists and source the cache: {line}"
         );
+    }
+
+    /// nushell resolves `source` while it parses the file, so the
+    /// existence check has to happen in a `const`, and a missing cache
+    /// has to become `source null`, which does nothing.
+    #[test]
+    fn integration_line_nu_checks_the_cache_at_parse_time() {
+        let line = integration_line(Shell::Nu, "/home/u/.cache/runex/integration.nu");
+        assert_eq!(
+            line,
+            "const __runex_integration = if ('/home/u/.cache/runex/integration.nu' | path exists) \
+             { '/home/u/.cache/runex/integration.nu' } else { null }; source $__runex_integration"
+        );
+        assert!(!line.contains('\n'), "init's block is the marker and one line");
     }
 
     /// nu's `source` and `path exists` want a literal string, not an

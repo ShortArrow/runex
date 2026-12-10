@@ -43,6 +43,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applied pwsh's rules. A pwsh started from inside Git Bash inherits
   `$SHELL` and is now detected as bash; name the shell there
   (`runex init pwsh`).
+- `runex init nu` writes to the `env.nu` nushell loads. On Windows and
+  macOS without `XDG_CONFIG_HOME` it wrote to
+  `~/.config/nushell/env.nu`, which nushell does not load there, so the
+  integration never loaded. The file is now `env.nu` in `$XDG_CONFIG_HOME/nushell` when
+  that variable holds an absolute path, else in `%APPDATA%\nushell` on
+  Windows, `~/Library/Application Support/nushell` on macOS and
+  `~/.config/nushell` elsewhere. `runex doctor` checks the same file,
+  and warns under `integration:nu:former_location` when the old file
+  still holds the runex lines.
+- The line `runex init nu` writes no longer stops nushell from loading
+  `env.nu` when the cache file is missing. Nushell resolves `source`
+  while it parses the file, so the `if (… | path exists)` around it
+  guarded nothing. The new line checks in a `const` and sources `null`
+  when the cache is absent, which needs nushell 0.102 or later.
+  `runex init` does not rewrite a line it wrote before: `runex doctor`
+  warns under `integration:nu` when the old line is present and prints
+  its replacement.
 
 ### Docs
 
