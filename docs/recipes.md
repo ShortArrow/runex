@@ -316,9 +316,10 @@ when_command_exists = { default = ["rm"], pwsh = [] }
 ```
 
 The pwsh list is empty because `Remove-Item` is a cmdlet.
-`when_command_exists` finds programs on PATH and nothing else, so a
-rule that names a cmdlet, an alias or a function never expands. An
-empty list means "no condition" (see the next recipe).
+`when_command_exists` looks for a program file of that name on PATH. A
+cmdlet, an alias or a function is not a file, so a rule that names
+`Remove-Item` finds nothing and does not expand. An empty list means
+"no condition" (see the next recipe).
 
 ---
 

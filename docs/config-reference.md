@@ -224,7 +224,7 @@ expand = { default = "rm -i", pwsh = "Remove-Item" }
 when_command_exists = { default = ["rm"], pwsh = [] }
 ```
 
-`when_command_exists` finds programs on PATH and nothing else. A PowerShell cmdlet, alias or function is never found there, so a rule that names one never expands. Where the expansion is a cmdlet, as `Remove-Item` is here, give that shell an empty list: no condition.
+`when_command_exists` looks for a program file of that name on PATH. A PowerShell cmdlet, alias or function is not a file, so a rule that names `Remove-Item` finds nothing and does not expand. Where the expansion is a cmdlet, give that shell an empty list: no condition.
 
 ### Evaluation order
 

@@ -229,7 +229,7 @@ expand = { default = "rm -i", pwsh = "Remove-Item" }
 when_command_exists = { default = ["rm"], pwsh = [] }
 ```
 
-pwsh のリストが空なのは、`Remove-Item` がコマンドレットだからです。`when_command_exists` が探すのは PATH 上のプログラムだけなので、コマンドレット・エイリアス・関数の名前を書いたルールは一度も展開されません。空のリストは「条件なし」を意味します（次のレシピを参照）。
+pwsh のリストが空なのは、`Remove-Item` がコマンドレットだからです。`when_command_exists` は、その名前のプログラムのファイルを PATH から探します。コマンドレット・エイリアス・関数はファイルではないので、`Remove-Item` と書いたルールは何も見つけられず、展開されません。空のリストは「条件なし」を意味します（次のレシピを参照）。
 
 ---
 
