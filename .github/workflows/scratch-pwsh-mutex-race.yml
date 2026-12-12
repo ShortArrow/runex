@@ -1,0 +1,50 @@
+name: scratch pwsh mutex race
+
+# Throwaway measurement, not for main: how often concurrent first
+# starts of pwsh fail to create a named mutex when they share one
+# fresh TMPDIR, against one TMPDIR each.
+
+on:
+  push:
+    branches: [scratch/pwsh-mutex-race]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Versions
+        shell: bash
+        run: pwsh -NoProfile -c '$PSVersionTable.PSVersion.ToString(); [Environment]::Version.ToString()'
+      - name: Measure
+        shell: bash
+        run: |
+          set -u
+          cmd='try { $m = [System.Threading.Mutex]::new($false, "PSReadLineHistoryFile_123"); "ok" } catch { "FAIL " + $_.Exception.Message }'
+          measure() {
+            arm=$1; rounds=$2; procs=$3; fails=0; total=0
+            for r in $(seq "$rounds"); do
+              base=$(mktemp -d)
+              for i in $(seq "$procs"); do
+                if [ "$arm" = shared ]; then t=$base; else t=$base/$i; mkdir -p "$t"; fi
+                TMPDIR=$t pwsh -NoProfile -c "$cmd" > "$base/out.$i" 2>&1 &
+              done
+              wait
+              for i in $(seq "$procs"); do
+                total=$((total + 1))
+                if ! grep -q '^ok' "$base/out.$i"; then
+                  fails=$((fails + 1))
+                  [ "$fails" -le 3 ] && { echo "--- $arm round $r proc $i"; head -c 600 "$base/out.$i"; echo; }
+                fi
+              done
+              rm -rf "$base"
+            done
+            echo "RESULT arm=$arm rounds=$rounds procs=$procs starts=$total failures=$fails"
+          }
+          measure shared 40 4
+          measure own 40 4
+          measure shared 40 2
+          measure own 40 2
