@@ -107,7 +107,7 @@ expand = "git commit -am '{}'"   # {} = 展開後にカーソルが置かれる�
 
 `[keybind]` テーブルが無い設定では、どのキーも束縛されません。`runex init` が書く設定は Space を束縛します。
 
-`runex add` と `runex remove` は設定ファイルを書き換え、シェル連携も更新します。設定ファイルを手で編集したあとは `runex config reload` を実行してください。編集内容がシェル連携に反映されます。
+`runex add` と `runex remove` は設定ファイルを書き換え、シェル連携も更新します。`add` は新しいルールをファイルの末尾に足します。そのため、同じ key で条件のない完全一致のルールがすでにあると、そちらが先に試されます。`--when <cmd>...` を付けると、新しいルールに `when_command_exists` の条件が付きます。`remove` は、その key を持つ `[[abbr]]` のルールをすべて削除します。設定ファイルを手で編集したあとは `runex config reload` を実行してください。編集内容がシェル連携に反映されます。
 
 フィールドの一覧、評価順、上限値は [docs/config-reference.md](config-reference.md) に、場面別の設定例は [docs/recipes.ja.md](recipes.ja.md) にあります。
 
@@ -118,8 +118,8 @@ expand = "git commit -am '{}'"   # {} = 展開後にカーソルが置かれる�
 ```
 runex init [shell]               設定を作成し、シェル連携を導入する (書き込み前に確認)
 runex doctor                     設定、コマンド解決、シェル連携を点検する
-runex add <key> <expand>         ルールを設定ファイルに追加する
-runex remove <key>               ルールを設定ファイルから削除する
+runex add <key> <expand>         ルールを設定ファイルの末尾に追加する
+runex remove <key>               その key のルールをすべて設定ファイルから削除する
 runex which <token> --why        トークンが展開されるか、その理由を表示する
 runex config reload              config.toml を手で編集したあと、シェル連携を再生成する
 ```
