@@ -44,7 +44,7 @@ jobs:
             done
             echo "RESULT arm=$arm rounds=$rounds procs=$procs starts=$total failures=$fails"
           }
-          measure shared 40 4
-          measure own 40 4
-          measure shared 40 2
-          measure own 40 2
+          measure shared 400 2
+          measure own 400 2
+          measure shared 200 3
+          measure own 200 3
