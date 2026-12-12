@@ -448,6 +448,28 @@ fn doctor_json_is_valid_json_array() {
     assert!(parsed.is_array());
 }
 
+/// A misspelled table loads as nothing: the rule is gone and plain
+/// doctor has no row for it. Only `--strict` names the typo, which is
+/// what the setup guide's troubleshooting list sends the reader to.
+#[test]
+fn only_strict_doctor_names_a_misspelled_table() {
+    let cfg = write_config("version = 1\n[[abr]]\nkey = \"gst\"\nexpand = \"git status\"\n");
+
+    let (stdout, _, _) = run(&["which", "gst", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(stdout.contains("no rule found"), "the rule must be missing: {stdout}");
+
+    let (plain, _, _) = run(&["doctor", "--no-shell-aliases", "--json"], Some(cfg.path()), None);
+    assert!(plain.contains("config_parse"), "doctor must have run: {plain}");
+    assert!(!plain.contains("strict."), "plain doctor is silent about the typo: {plain}");
+
+    let (strict, _, _) =
+        run(&["doctor", "--strict", "--no-shell-aliases", "--json"], Some(cfg.path()), None);
+    assert!(
+        strict.contains("strict.unknown_field.abr") && strict.contains("did you mean 'abbr'?"),
+        "strict doctor names it: {strict}"
+    );
+}
+
 #[test]
 fn doctor_with_path_prepend_finds_command() {
     let cfg = write_config(
