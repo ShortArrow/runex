@@ -453,15 +453,23 @@ other categories.
 
 ## 11. Dealing with a name conflict against an existing alias
 
-**Use case:** you wrote `key = "ls"` but your shell already has an
-`alias ls=...`, so the rule never fires (the shell expands the alias
-before runex's hook runs).
+**Use case:** you wrote `key = "ls"` and your shell also has an alias
+named `ls`. The two do not cancel out. When you press the trigger key
+after `ls`, runex rewrites the line before the shell looks at its
+aliases, so the abbreviation wins. When you press Enter straight after
+`ls`, nothing rewrites the line and the alias runs. One name then means
+two commands, depending on the key you press.
 
-`runex doctor` flags this:
+`runex doctor` reports the aliases PowerShell defines by itself:
 
 ```
-[WARN]  shell:bash:key:ls: conflicts with existing alias 'ls' -> ls --color=auto
+[WARN]  shell:pwsh:key:ls: conflicts with existing alias 'ls' -> Get-ChildItem
 ```
+
+It does not see an alias from your rc file or profile. The check
+starts bash with `--norc --noprofile` and pwsh with `-NoProfile`, so
+it reads neither. The line above is the Windows one: `ls` is a built-in
+alias in PowerShell there, and not on Linux or macOS.
 
 You have two ways out:
 
@@ -478,8 +486,11 @@ when_command_exists = ["lsd"]
 unalias ls 2>/dev/null
 ```
 
-**Try it:** after the change, run `runex doctor` again. The warning
-should be gone.
+In PowerShell, option B is `Remove-Item Alias:ls` in your profile.
+
+**Try it:** after option A, run `runex doctor` again. The warning is
+gone. After option B it stays, because the check does not read your
+profile; `runex doctor --no-shell-aliases` leaves these rows out.
 
 ---
 
