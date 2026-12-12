@@ -1057,6 +1057,24 @@ mod tests {
             assert!(matches!(r, IntegrationCheck::Ok { .. }), "got {r:?}");
         }
 
+        /// The header is checked for a path that exists, not for the
+        /// running binary. docs/setup.md says so.
+        #[test]
+        fn ok_when_the_header_names_some_other_file_that_exists() {
+            let dir = TempDir::new().unwrap();
+            let env = env_with(dir.path());
+            let cache = cache_path(Shell::Bash, &env).unwrap().unwrap();
+            std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+
+            let another = dir.path().join("another-runex");
+            std::fs::write(&another, "not this binary").unwrap();
+            let header = cache_header("#", &another.to_string_lossy());
+            std::fs::write(&cache, format!("{header}# body placeholder\n")).unwrap();
+
+            let r = check_cache_freshness(Shell::Bash, &env);
+            assert!(matches!(r, IntegrationCheck::Ok { .. }), "got {r:?}");
+        }
+
         #[test]
         fn outdated_when_version_mismatch() {
             let dir = TempDir::new().unwrap();
