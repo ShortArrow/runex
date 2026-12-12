@@ -228,9 +228,32 @@ binary while everything else looks fine. Follow the checklist in order.
   no library API to break. External callers should embed the bin
   rather than depending on internal types.
 
+### Conditions for the next release
+
+The next version is not cut until every line below is done. The list is
+the minimum; add a line when a new condition is agreed, and delete a
+line once the pull request that meets it is merged. Delete this section
+when the list is empty, and write a new one when a later release gets
+conditions of its own.
+
+- [ ] `runex export` does not panic on a `"shift-space"` trigger (#97).
+- [ ] `runex init` run from Git Bash sets up bash, not pwsh (#98).
+- [ ] `runex init nu` writes to the `env.nu` nushell loads on Windows
+  and macOS (#99).
+- [ ] The line `runex init nu` writes lets nushell start when the
+  integration cache is missing (#99).
+- [ ] The user documentation matches the behaviour being released. CI
+  checks what a test can: every TOML example runs through `runex
+  doctor --strict` and `runex export`, every relative link resolves,
+  the English and Japanese pages agree in structure and code, and
+  every documented `runex` command line parses, with no example listed
+  as known to be broken.
+
 ### Pre-flight
 
 Before touching any version number:
+
+- [ ] **`### Conditions for the next release` is empty or gone.**
 
 - [ ] **CHANGELOG `[Unreleased]` is complete.** Every notable change
   since the last tag has an entry under Added / Changed / Deprecated /
