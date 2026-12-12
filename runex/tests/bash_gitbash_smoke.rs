@@ -979,10 +979,11 @@ shopt -s nocasematch
 READLINE_LINE="cn2"; READLINE_POINT=3; __runex_expand; echo "CN=[$READLINE_LINE]"
 shopt -q nocasematch && echo "NOCASE_RESTORED=on"
 shopt -u nocasematch
-start=${EPOCHREALTIME/./}
+lookups=0
+type() { lookups=$((lookups + 1)); builtin type "$@"; }
 READLINE_LINE="pf"; READLINE_POINT=2; __runex_expand
-end=${EPOCHREALTIME/./}
-echo "PF=[$READLINE_LINE] MS=$(( (end - start) / 1000 ))""#,
+unset -f type
+echo "PF=[$READLINE_LINE] LOOKUPS=$lookups""#,
         );
         assert!(out.contains("BI=[bi2 ]"), "[{label}] a builtin is not a PATH command; got:\n{out}");
         assert!(out.contains("DA=[da2 ]"), "[{label}] `-t` is a missing command, not an option; got:\n{out}");
@@ -997,13 +998,13 @@ echo "PF=[$READLINE_LINE] MS=$(( (end - start) / 1000 ))""#,
         assert!(out.contains("CN=[cn xx {NUMBER} ]"), "[{label}] {{number}} substitution is case-sensitive; got:\n{out}");
         assert!(out.contains("NOCASE_RESTORED=on"), "[{label}] the user's nocasematch is restored; got:\n{out}");
         assert!(out.contains("PF=[pfok ]"), "[{label}] the fallback after 100 failing rules fires; got:\n{out}");
-        let ms: u64 = out
-            .split("MS=")
-            .nth(1)
-            .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| panic!("[{label}] no timing in output:\n{out}"));
-        assert!(ms < 500, "[{label}] 100 rules naming one missing command took {ms} ms; got:\n{out}");
+        // Counted, not timed: a PATH search on Cygwin is slow enough
+        // that 100 of them show on a keypress, and a wall-clock bound
+        // on one search moves with the load on the machine.
+        assert!(
+            out.lines().any(|line| line.trim_end().ends_with(" LOOKUPS=1")),
+            "[{label}] 100 rules naming one missing command search PATH once; got:\n{out}"
+        );
     });
 }
 
