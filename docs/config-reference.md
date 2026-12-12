@@ -258,6 +258,7 @@ Use `runex which <token> --why` to see which rule matched and which were skipped
 
 If `key == expand`, the rule is silently skipped. This prevents a broken config from causing infinite expansion:
 
+<!-- example: expect abbr[0].self_loop -->
 ```toml
 # No-op — ls stays ls
 [[abbr]]
