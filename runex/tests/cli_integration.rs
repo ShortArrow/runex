@@ -259,6 +259,48 @@ fn list_filter_shows_only_matching_key() {
     assert!(!stdout.contains("gcm\t"), "stdout: {stdout}");
 }
 
+/// A key can carry several rules, tried in order. The filter prints
+/// all of them, and `which` does not find a key by its prefix; recipe
+/// 13 says both.
+#[test]
+fn list_filter_shows_every_rule_of_the_key_and_which_matches_like_expansion() {
+    let cfg = write_config(
+        "version = 1\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = \"lsd -la\"\nwhen_command_exists = [\"runex-no-such-command\"]\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = \"ls -la\"\n",
+    );
+    let (stdout, _, ok) = run(&["list", "ll"], Some(cfg.path()), None);
+    assert!(ok);
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["ll\tlsd -la", "ll\tls -la"]);
+
+    let (stdout, _, ok) = run(&["which", "l", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(ok);
+    assert!(stdout.contains("no rule found"), "a prefix of a key is not a match: {stdout}");
+}
+
+/// The filter keeps config order, which is not the order expansion
+/// tries rules in once match kinds differ, and it leaves out a rule
+/// with no expansion for the shell asked about.
+#[test]
+fn list_filter_prints_config_order_for_the_shell_asked_about() {
+    let cfg = write_config(
+        "version = 1\n\
+         [[abbr]]\nkey = \"ll\"\nmatch = \"regex\"\nexpand = \"by-regex\"\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = \"exact\"\n\
+         [[abbr]]\nkey = \"ll\"\nexpand = { pwsh = \"Get-ChildItem\" }\n",
+    );
+    let (stdout, _, ok) = run(&["list", "ll", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(ok);
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["ll\tby-regex", "ll\texact"]);
+
+    let (stdout, _, _) = run(&["which", "ll", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(stdout.contains("exact"), "expansion tries the exact key first: {stdout}");
+
+    let (stdout, _, ok) = run(&["list", "ll", "--shell", "pwsh"], Some(cfg.path()), None);
+    assert!(ok);
+    assert_eq!(stdout.lines().count(), 3, "pwsh has all three: {stdout}");
+}
+
 #[test]
 fn list_filter_no_match_is_empty_success() {
     let cfg = write_config(
