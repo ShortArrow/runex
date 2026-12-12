@@ -44,9 +44,7 @@ const SHELLS: &[&str] = &["bash", "zsh", "pwsh", "clink", "nu"];
 /// other in the same example, and survives the example moving. The
 /// test fails once no example shows an entry, so the entry goes with
 /// the fix.
-const KNOWN_DEFECTS: &[(&str, &str)] = &[
-    ("unexpected \"warn\" keybind.self_insert", "self_insert default = shift-space warns for bash and zsh"),
-];
+const KNOWN_DEFECTS: &[(&str, &str)] = &[];
 
 struct Example {
     doc: &'static str,
