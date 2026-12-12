@@ -140,8 +140,9 @@ runex config reload              config.toml を手で編集したあと、シ�
 default = "space"
 
 [keybind.self_insert]
-default = "shift-space"   # pwsh/nu: Shift+Space は展開せずにスペースを入れる
-# default = "alt-space"   # bash/zsh を含む全シェルで使える
+default = "alt-space"     # bash と zsh: Alt+Space が展開せずにスペースを入れる
+pwsh    = "shift-space"   # pwsh と nu: Shift+Space を使う（区別できるのはこの 2 つだけ）
+nu      = "shift-space"
 ```
 
 | 値 | bash | zsh | pwsh | nu |
