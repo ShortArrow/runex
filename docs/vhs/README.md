@@ -12,8 +12,10 @@ Builds a Docker image with Rust + VHS, compiles runex inside the container, and 
 
 ## Record manually
 
-If you have `vhs` and `runex` installed:
+The tape writes to `/out/demo.gif`, a directory that exists only inside the container. To record with your own `vhs` and `runex`, first change the tape's `Output` line to a path on your machine, such as `docs/vhs/demo.gif`, then run:
 
 ```bash
 vhs docs/vhs/demo.tape
 ```
+
+Do not commit the changed `Output` line; `record.sh` relies on `/out`.
