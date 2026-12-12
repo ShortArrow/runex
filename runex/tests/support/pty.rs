@@ -91,6 +91,9 @@ pub struct PtySession {
     /// Everything read since launch. Unlike `seen` it is never
     /// cleared, so a failure can show the startup output too.
     transcript: String,
+    /// See [`Self::own_runtime_dir`]. Declared after `inner` so the
+    /// shell is gone before its directory is removed.
+    own_runtime_dir: Option<tempfile::TempDir>,
 }
 
 /// How much of the transcript a [`StepError`] keeps, counted
@@ -144,7 +147,17 @@ impl PtySession {
     /// skip: a harness that quietly stops bootstrapping must turn the
     /// suite red, not green.
     pub fn spawn(shell: PtyShell, runex_bin: &str, config: &Path) -> Result<Self, StepError> {
-        let mut this = Self::launch(&launch_command(shell, runex_bin))?;
+        let own_runtime_dir = match shell {
+            PtyShell::Pwsh => Some(tempfile::tempdir().map_err(|e| StepError {
+                step: "launch".to_string(),
+                cause: Cause::Launch(format!("no runtime directory for the session: {e}")),
+                elapsed: Duration::ZERO,
+                output: String::new(),
+            })?),
+            PtyShell::Bash | PtyShell::Zsh | PtyShell::Nu => None,
+        };
+        let mut this = Self::launch(&launch_command(shell, own_runtime_dir.as_ref().map(|d| d.path())))?;
+        this.own_runtime_dir = own_runtime_dir;
         this.settle_startup(shell)?;
         bootstrap(&mut this, shell, runex_bin, config)?;
         // Drop the bootstrap chatter so a test's first `expect` matches
@@ -174,7 +187,24 @@ impl PtySession {
             last_output: None,
             started,
             transcript: String::new(),
+            own_runtime_dir: None,
         })
+    }
+
+    /// The directory this session's shell was given as `TMPDIR` and
+    /// `XDG_RUNTIME_DIR`, if it was given one. pwsh is: .NET keeps the
+    /// files behind a named mutex under `$TMPDIR/.dotnet/shm` on macOS
+    /// and under `$XDG_RUNTIME_DIR/.dotnet/shm` on Linux, and PSReadLine
+    /// creates such a mutex for its history file before the first
+    /// keystroke is read. In .NET 10.0.13 to 10.0.15 two processes that
+    /// create that directory at once can replace each other's
+    /// (dotnet/runtime#136236), after which PSReadLine fails to start
+    /// and no key handler runs. A directory per session leaves nobody to
+    /// race with. .NET 10.0.16 fixes the race; the directory can go once
+    /// no supported pwsh ships an older runtime.
+    #[allow(dead_code)]
+    pub fn own_runtime_dir(&self) -> Option<&Path> {
+        self.own_runtime_dir.as_ref().map(|d| d.path())
     }
 
     /// A [`StepError`] for `step`, with the tail of the transcript.
@@ -400,7 +430,7 @@ fn default_prompt_ends(shell: PtyShell) -> &'static [&'static str] {
     }
 }
 
-fn launch_command(shell: PtyShell, _runex_bin: &str) -> String {
+fn launch_command(shell: PtyShell, own_runtime_dir: Option<&Path>) -> String {
     match shell {
         // Interactive bash so readline loads, but no rcfile so the
         // user's environment can't smuggle aliases or prompt code in.
@@ -412,7 +442,13 @@ fn launch_command(shell: PtyShell, _runex_bin: &str) -> String {
         // sourcing $PROFILE. PSReadLine ships in the default
         // distribution so no extra import is needed for the runex
         // integration to bind.
-        PtyShell::Pwsh => "pwsh -NoLogo -NoProfile".to_string(),
+        PtyShell::Pwsh => match own_runtime_dir {
+            Some(dir) => {
+                let dir = dir.display();
+                format!("env TMPDIR={dir} XDG_RUNTIME_DIR={dir} pwsh -NoLogo -NoProfile")
+            }
+            None => "pwsh -NoLogo -NoProfile".to_string(),
+        },
         // nu --no-config-file: skip the user's $env / config.nu so
         // unrelated keybindings don't interfere. We still need an
         // interactive REPL so reedline reads keystrokes; nu defaults

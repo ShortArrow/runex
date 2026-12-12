@@ -67,6 +67,39 @@ fn space_triggers_expand_for_known_token() {
         .expect("pwsh should print EXPANDED after submitting the expanded line");
 }
 
+/// Two pwsh processes that create their first named mutex at once in
+/// one directory can lose it to each other (see
+/// [`PtySession::own_runtime_dir`]), and these tests start pwsh in
+/// parallel. The session must therefore see a directory of its own in
+/// both variables .NET reads for that location, not the runner's.
+#[test]
+fn a_pwsh_session_keeps_its_named_mutexes_in_a_directory_of_its_own() {
+    if !shell_available("pwsh") {
+        eprintln!("skipping: pwsh not available");
+        return;
+    }
+    let config = write_config_file("version = 1\n");
+    let mut session = PtySession::spawn(PtyShell::Pwsh, runex_bin_str(), config.path())
+        .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
+    let own = session
+        .own_runtime_dir()
+        .expect("a pwsh session has a runtime directory of its own")
+        .to_path_buf();
+    assert_ne!(own, std::env::temp_dir(), "the session must not share the runner's temp directory");
+
+    // The answer is assembled at run time, so the typed echo cannot
+    // contain it.
+    session
+        .send_line(&format!(
+            "Write-Host ('OWN' + 'DIR:' + ($env:TMPDIR -ceq '{0}') + ($env:XDG_RUNTIME_DIR -ceq '{0}'))",
+            own.display()
+        ))
+        .expect("ask the shell for its variables");
+    session
+        .expect_regex("OWNDIR:TrueTrue")
+        .expect("TMPDIR and XDG_RUNTIME_DIR inside the session should both be the session's own directory");
+}
+
 /// Negative control for the harness itself. With no abbreviation
 /// configured, Space must insert a plain space and `gcm` must run as
 /// what it is in PowerShell — the built-in alias of `Get-Command`.
