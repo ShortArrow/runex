@@ -25,26 +25,39 @@ jobs:
           set -u
           cmd='try { $m = [System.Threading.Mutex]::new($false, "PSReadLineHistoryFile_123"); "ok" } catch { "FAIL " + $_.Exception.Message }'
           measure() {
-            arm=$1; rounds=$2; procs=$3; fails=0; total=0
+            arm=$1; rounds=$2; procs=$3; mutex=0; load=0; other=0; total=0; listed=0
             for r in $(seq "$rounds"); do
               base=$(mktemp -d)
               for i in $(seq "$procs"); do
-                if [ "$arm" = shared ]; then t=$base; else t=$base/$i; mkdir -p "$t"; fi
-                TMPDIR=$t pwsh -NoProfile -c "$cmd" > "$base/out.$i" 2>&1 &
+                t=$base; c=$HOME/.cache
+                if [ "$arm" != shared ]; then t=$base/$i; mkdir -p "$t"; fi
+                if [ "$arm" = owncache ]; then c=$base/cache$i; mkdir -p "$c"; fi
+                TMPDIR=$t XDG_CACHE_HOME=$c pwsh -NoProfile -c "$cmd" > "$base/out.$i" 2>&1 &
               done
               wait
               for i in $(seq "$procs"); do
                 total=$((total + 1))
-                if ! grep -q '^ok' "$base/out.$i"; then
-                  fails=$((fails + 1))
-                  [ "$fails" -le 3 ] && { echo "--- $arm round $r proc $i"; head -c 600 "$base/out.$i"; echo; }
+                if grep -q '^ok' "$base/out.$i"; then :
+                elif grep -q 'mkdirat\|lstat' "$base/out.$i"; then mutex=$((mutex + 1))
+                elif grep -q 'FileLoadException' "$base/out.$i"; then
+                  load=$((load + 1))
+                  if [ "$listed" = 0 ]; then
+                    listed=1
+                    echo "--- first FileLoadException: $arm round $r"
+                    ls -la "$HOME/.cache/powershell" 2>&1 | head -20
+                  fi
+                else
+                  other=$((other + 1)); echo "--- other: $arm round $r proc $i"; head -c 400 "$base/out.$i"; echo
                 fi
               done
               rm -rf "$base"
             done
-            echo "RESULT arm=$arm rounds=$rounds procs=$procs starts=$total failures=$fails"
+            echo "RESULT arm=$arm procs=$procs starts=$total mutex=$mutex fileload=$load other=$other"
           }
-          measure shared 400 2
-          measure own 400 2
-          measure shared 200 3
-          measure own 200 3
+          ls -la "$HOME/.cache/powershell" 2>&1 | head -20
+          measure shared 300 2
+          measure own 300 2
+          measure owncache 300 2
+          measure shared 300 2
+          measure own 300 2
+          measure owncache 300 2
