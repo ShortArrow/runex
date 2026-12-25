@@ -200,7 +200,8 @@ fn atomically_write_config(path: &Path, contents: &str) -> Result<(), ConfigStor
 /// `key`, `expand`, and `when_command_exists` values — the wrapper
 /// `app::config::append_abbr_to_file` does that before calling here.
 /// On Unix a symlink at the final path component is followed, so the
-/// block lands in the link's target (see [`open_config_for_append_safely`]).
+/// block lands in the link's target; a dangling link is refused (see
+/// [`open_config_for_append_safely`]).
 pub(crate) fn append_abbr_block(
     path: &Path,
     key: &str,

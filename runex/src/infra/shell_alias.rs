@@ -186,8 +186,8 @@ pub(crate) fn run_with_timeout(
 ///
 /// Returns `Some(stdout bytes)` when the child exits successfully and its
 /// output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`]. Returns `None` if the
-/// child fails to start, exits with a non-zero status, or produces oversized
-/// output.
+/// child cannot be started or waited on, exits with a non-zero status, or
+/// produces oversized output.
 #[cfg(not(unix))]
 pub(crate) fn run_with_timeout(
     program: &str,
