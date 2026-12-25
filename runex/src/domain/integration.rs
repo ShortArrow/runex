@@ -82,15 +82,10 @@ pub(crate) fn integration_line(shell: Shell, cache_path: &str) -> String {
             //
             // Use a single-quoted literal instead. Nu's single-quoted
             // strings are byte-literal: no escape sequences, no
-            // interpolation, no command interpretation. The validator
-            // for the `number` / cache paths already rejects control
-            // characters and deceptive Unicode, and the cache path is
-            // derived from `xdg_cache_home_with` so it cannot contain
-            // a literal `'` in any supported configuration. If a user
-            // ever lands a single quote in the cache path through a
-            // hostile `XDG_CACHE_HOME`, the worst case is the nu
-            // parser rejecting the line at load time (visible as a
-            // doctor WARN, not silent breakage).
+            // interpolation, no command interpretation.
+            // `sanitize_nu_cache_path_literal` drops single quotes,
+            // control characters and deceptive Unicode from the path
+            // before it is placed between the quotes.
             //
             // nushell resolves `source` while it parses the file,
             // before any `if` runs, so `if (.. | path exists) { source

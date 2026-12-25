@@ -6,8 +6,8 @@
 //!
 //! ## Dependency direction
 //!
-//! `app → domain` and `app → infra` (through trait boundaries
-//! defined in `infra`). `app` must not import from `cmd` or `util`
+//! `app → domain` and `app → infra` (calling `infra` functions
+//! directly). `app` must not import from `cmd` or `util`
 //! because those live one layer further out and would create a
 //! cycle.
 //!

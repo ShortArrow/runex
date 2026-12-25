@@ -256,8 +256,8 @@ enum Commands {
     PasteClipboard,
     /// Per-keystroke hook — called by the shell integration wrapper on every
     /// trigger-key press. Returns shell-specific eval text describing the new
-    /// buffer/cursor state. Exit code 2 means "nothing to do; shell may
-    /// insert the literal trigger key".
+    /// buffer/cursor state. When the config cannot be loaded it returns an
+    /// action that inserts a plain space.
     #[command(hide = true, group = clap::ArgGroup::new("buffer").required(true))]
     Hook {
         /// Target shell: bash, zsh, pwsh, clink, nu
@@ -509,10 +509,6 @@ pub(crate) type CmdResult = Result<CmdOutcome, Box<dyn std::error::Error>>;
 
 
 
-/// Per-keystroke hook handler. Writes the shell-specific eval text to stdout
-/// on success. On config-load failure we silently emit nothing and return
-/// exit code 2; the shell wrapper treats that as "insert a literal space"
-/// (so runex never breaks the user's terminal even with a broken config).
 /// Maximum byte length of the `--line` value `runex hook` will
 /// process. The hook runs on every keystroke, so the worst-case cost
 /// of token extraction and is_command_position scanning has to stay

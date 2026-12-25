@@ -191,6 +191,33 @@ pub(crate) fn which_result_to_json(result: &WhichResult) -> serde_json::Value {
     }
 }
 
+/// One `rule #N skipped: ...` line per skipped rule, followed by the
+/// command lines of a failed `when_command_exists`.
+fn append_dry_run_skips(out: &mut String, skipped: &[(usize, SkipReason)]) {
+    for (i, reason) in skipped {
+        match reason {
+            SkipReason::SelfLoop => {
+                out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
+            }
+            SkipReason::ConditionFailed { found_commands, missing_commands } => {
+                out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
+                for cmd in found_commands {
+                    out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
+                }
+                for cmd in missing_commands {
+                    out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
+                }
+            }
+            SkipReason::NoShellEntry => {
+                out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
+            }
+            SkipReason::BlankExpansion => {
+                out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
+            }
+        }
+    }
+}
+
 pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String {
     let mut out = String::new();
     out.push_str(&format!("token: {}\n", sanitize_for_display(token)));
@@ -202,28 +229,7 @@ pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String
             satisfied_conditions,
             skipped,
         } => {
-            for (i, reason) in skipped {
-                match reason {
-                    SkipReason::SelfLoop => {
-                        out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
-                    }
-                    SkipReason::ConditionFailed { found_commands, missing_commands } => {
-                        out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
-                        for cmd in found_commands {
-                            out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
-                        }
-                        for cmd in missing_commands {
-                            out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
-                        }
-                    }
-                    SkipReason::NoShellEntry => {
-                        out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
-                    }
-                    SkipReason::BlankExpansion => {
-                        out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
-                    }
-                }
-            }
+            append_dry_run_skips(&mut out, skipped);
             out.push_str(&format!(
                 "matched rule #{} (key = '{}')\n",
                 rule_index + 1,
@@ -246,28 +252,7 @@ pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String
             ));
         }
         WhichResult::AllSkipped { token, skipped } => {
-            for (i, reason) in skipped {
-                match reason {
-                    SkipReason::SelfLoop => {
-                        out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
-                    }
-                    SkipReason::ConditionFailed { found_commands, missing_commands } => {
-                        out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
-                        for cmd in found_commands {
-                            out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
-                        }
-                        for cmd in missing_commands {
-                            out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
-                        }
-                    }
-                    SkipReason::NoShellEntry => {
-                        out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
-                    }
-                    SkipReason::BlankExpansion => {
-                        out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
-                    }
-                }
-            }
+            append_dry_run_skips(&mut out, skipped);
             out.push_str(&format!(
                 "no rule for '{}' passed all conditions\n",
                 sanitize_for_display(token)
