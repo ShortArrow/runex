@@ -6,12 +6,12 @@
 
 ## 1. 概要
 
-runex は、入力中の短いトークン（ルーン）を完全なコマンド（詠唱）に展開する、クロスシェル対応のツールです。
+runex は、入力中の短いトークン（ルーン）を完全なコマンド（キャスト）に展開する、クロスシェル対応のツールです。
 
 - 入力: 短いトークン（例: `gcm`）
 - 出力: 展開されたコマンド（例: `git commit -m`）
 
-中核の概念は **「詠唱の展開（rune → cast）」** です。
+中核の概念は **「ルーンからキャストへの展開（rune → cast）」** です。
 
 ---
 
@@ -38,7 +38,7 @@ runex は、入力中の短いトークン（ルーン）を完全なコマン�
 
 - クロスシェルで共有する略語定義
 - 設定できるトリガーキーによるリアルタイム展開
-- 条件付き展開（`when_command_exists`）によるマシン間差異のフォールバック
+- 条件付き展開（`when_command_exists`）により、マシンごとの環境の違いに応じて別のルールへフォールバックできる
 - 単一の `config.toml` による集中管理
 - デバッグ性: `which --why` と `expand --dry-run` が判定の根拠を説明する
 
@@ -61,7 +61,7 @@ runex は、入力中の短いトークン（ルーン）を完全なコマン�
 ```text
 config.toml
     ↓
-runex（単一 Rust クレート、内部 module: domain / app / infra）
+runex（単一の Rust クレート、内部モジュール: domain / app / infra）
     ↓
 shell adapters
 ├─ pwsh  （PSReadLine）
@@ -79,9 +79,9 @@ shell adapters
 - **`cmd/`** — CLI サブコマンドのハンドラ（`Commands` enum の variant ごとに 1 ファイル）。
 - **`util/`** — 末端のヘルパー（シェル検出、command_exists の生成、prompt）。
 
-依存の方向は `cmd → app → domain`、`cmd → util/infra`、`infra → domain` で、一方向かつ循環なし。0.1.14 より前は同じコードを 2 つの crate（`runex-core` と `runex`）に分けていました。`pub` 境界に外部の利用者がいない事実に基づき、Phase C で単一 crate にしました。
+依存の方向は `cmd → app → domain`、`cmd → util/infra`、`infra → domain` で、一方向かつ循環なし。0.1.14 より前は同じコードを 2 つのクレート（`runex-core` と `runex`）に分けていました。クレート間の `pub` 境界を外部から使うものがなかったため、Phase C で 1 つのクレートに統合しました。
 
-各シェルのアダプタは薄いテンプレートです。ラインエディタのバッファを読み、`runex hook` を呼び、返された eval 用テキストを適用するだけで、キー押下ごとの判断はすべて Rust 側で行います。アダプタは静的キャッシュファイルとして導入します。clink と PowerShell はバッファを 16 進数で送ります。どちらも理由は [design.md](design.md)（英語）にあります。
+各シェルのアダプタは薄いテンプレートです。ラインエディタのバッファを読み、`runex hook` を呼び、返された eval 用テキストを適用するだけです。キー押下ごとの判断はすべて Rust 側で行います。アダプタは静的キャッシュファイルとして導入します。clink と PowerShell はバッファを 16 進数で送ります。静的キャッシュにする理由と、16 進数で送る理由は [design.md](design.md)（英語）にあります。
 
 ---
 
@@ -89,7 +89,7 @@ shell adapters
 
 ### 6.1 コア
 
-- トークンから展開へ（最初に通過したルールを採用）
+- トークンの展開（最初に条件を満たしたルールを採用）
 - 自己ループガード: `key == expand` ならルールを飛ばして評価を続ける
 - `when_command_exists`: 列挙したコマンドのどれかがフック実行時に `which` で解決できなければ、ルールを飛ばして評価を続ける
 - フォールバック: 未定義のトークンはそのまま通す
@@ -99,11 +99,11 @@ shell adapters
 
 ```
 runex expand --token <token>              トークンを展開する
-runex expand --token <token> --dry-run   展開せずに判定の経過を表示する
+runex expand --token <token> --dry-run   展開をシミュレートし、判定の経過を表示する
 runex list                               全略語を一覧表示する
 runex list <key>                         key が完全一致するルールだけを表示する
 runex which <token>                      採用されるルールを表示する
-runex which <token> --why                飛ばした理由を含む経過を表示する
+runex which <token> --why                ルールを飛ばした理由を含め、判定の経過をすべて表示する
 runex doctor                             設定と環境を点検する
 runex doctor --no-shell-aliases          alias 衝突の確認を省く（シェルを起動しない）
 runex doctor --strict                    不明な設定フィールドも警告する
@@ -167,9 +167,9 @@ expand = "git commit -m"
 
 ## 7. 非機能要件
 
-- 高速: プロセス内の展開処理（設定読み込み、シェル解決、展開）はキー押下 1 回あたり 1 ms 未満で完了する。計測手段は `runex timings <key> --json`。2026-09-16 に 0.1.20 の release ビルド（`b549c9c`）を Windows 11 で、ルール 1 件の設定に対して 10 回計測した結果は合計 205〜345 µs、中央値 217 µs。プロセス起動とシェル側のキー処理はこの数値に含まない。
+- 高速: プロセス内の展開処理（設定読み込み、シェル解決、展開）はキー押下 1 回あたり 1 ms 未満で完了する。計測手段は `runex timings <key> --json`。2026-09-16 に、Windows 11 上で 0.1.20 の release ビルド（`b549c9c`）を使い、ルール 1 件の設定で 10 回計測した。1 回あたりの合計は 205〜345 µs、中央値は 217 µs。プロセス起動とシェル側のキー処理はこの数値に含まない。
 - クロスプラットフォーム（Windows / Linux / macOS）
-- シェルに依存しないコアロジック（`runex/src/domain/` modules）
+- シェルに依存しないコアロジック（`runex/src/domain/` 内のモジュール）
 - 安全: 自己ループガードで無限展開を防ぐ
 - テスト容易性: `command_exists` は依存性注入で差し替えられる
 
@@ -178,7 +178,7 @@ expand = "git commit -m"
 ## 8. 制約
 
 - shell parser を完全には実装しない。トークン単位の処理のみ
-- トークン内のクォートは解釈しない
+- トークン内で引用符に囲まれた文字列は解釈しない
 - runex は展開テキストを再エスケープしない。シェルにはそのままの文字列が渡る
 
 ---
@@ -200,7 +200,7 @@ expand = "git commit -m"
 
 ### 直近
 
-- 実運用で見つかる新しい failure mode に応じて、`doctor` と `init` の診断を強化する
+- 実運用で新しい障害パターンが見つかるたびに、`doctor` と `init` の診断を強化する
 - clink のキー押下テスト。現状の clink のテストは、テンプレートが組み立てる cmd.exe のコマンドラインを実際の cmd.exe で実行するもの（`runex/tests/cli_integration.rs`）で、clink 自体は動かしていない
 
 ### 後回し
@@ -217,7 +217,7 @@ expand = "git commit -m"
 
 - 設定ファイル 1 つで全シェルを統一する
 - 体感の入力時間が減る
-- シェルごとの alias の散在が解消する
+- シェルごとに散在する alias が減る
 
 ---
 
