@@ -214,10 +214,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
     use crate::infra::integration_check::{check_clink_lua_freshness, IntegrationCheck};
 
     // Compute the canonical export content for *this* runex binary.
-    let bin = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(|s| s.to_string()))
-        .unwrap_or_else(|| "runex".to_string());
+    let bin = crate::util::path::current_exe_or_default("runex");
     let (_path, config, _err) = resolve_config_opt(Some(config_path));
     let new_content = crate::app::shell_export::export_script(Shell::Clink, &bin, config.as_ref());
 
