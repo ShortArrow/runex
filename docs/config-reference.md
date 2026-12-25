@@ -136,7 +136,7 @@ Each external command has a 500 ms timeout. Maximum clipboard size is 1 MiB. Emp
 > **Deprecated since 0.1.12.** This section has no run-time effect.
 > `runex doctor --strict` warns when it is present. Remove the section from your config to silence the warning.
 
-Earlier versions used the shell integration to populate a per-session command-existence cache at rc/profile time. With the move to the [`runex hook`](#how-shell-integration-works) per-keystroke RPC, `when_command_exists` is now evaluated against `which::which` (and the optional `--path-prepend` directory) every time the hook fires; the precache layer is gone and the section's `path_only` field is ignored.
+Earlier versions used the shell integration to populate a per-session command-existence cache at rc/profile time. With the move to the [`runex hook`](#how-shell-integration-works) per-keystroke RPC, `when_command_exists` is now evaluated against `which::which` (and the optional `--path-prepend` directory) every time the hook fires, and the section's `path_only` field is ignored. One trace of the old layer remains: if `runex precache` has written a cache whose fingerprint (`PATH`, the config's modification time and the shell) still matches, a command that cache recorded as present counts as present without a lookup.
 
 If you previously relied on `path_only = false`'s shell-native detection (cmdlets, aliases, user-defined functions), expect those rules to behave like `path_only = true` did before — only PATH-resolvable binaries match. Re-architecting that detection on top of `runex hook` is tracked separately.
 
@@ -206,7 +206,7 @@ Each `[[abbr]]` entry defines one abbreviation rule.
 |---|---|---|---|
 | `key` | string | yes | The short token to match. May contain `{number}` once (see [Numeric repetition](#numeric-repetition-number-placeholder)). |
 | `expand` | string or per-shell table | yes | The full text to expand into. See [per-shell form](#per-shell-form) below. |
-| `when_command_exists` | array of strings or per-shell table | no | Only expand if **all** listed commands resolve via `which` at hook time. |
+| `when_command_exists` | array of strings or per-shell table | no | Only expand if **all** listed commands resolve via `which` at hook time, or are recorded as present in a matching `runex precache` cache (see [`[precache]`](#precache-deprecated)). |
 | `number` | string | no | Repetition unit for the `{number}` placeholder in `key`/`expand`. See [Numeric repetition](#numeric-repetition-number-placeholder). |
 | `match` | string | no | `"glob"` reads `key` as a `*` / `?` pattern; `"regex"` reads it as a regular expression that must match the whole token. Omit it for an exact or `{number}` key. See [Glob keys](#glob-keys-match--glob) and [Regex keys](#regex-keys-match--regex). |
 
