@@ -17,7 +17,7 @@ Why runex is built the way it is, while the reasons hold. Each section states wh
 - The clink lua file has no version header. `runex doctor` compares it with the output of `runex export clink` and reports any difference.
 - The cache returns early when sourced by a non-interactive shell, so scripts that inherit the rc file bind no keys.
 - `runex add`, `runex remove` and `runex config reload` rewrite the bash, zsh, pwsh and nu caches that already exist, and never the clink file, which `runex init clink` rewrites.
-- For `add` and `remove` the rewrite is best effort: a failure is a warning on stderr and never changes their exit status, and a config that does not load still produces caches, with no rules.
+- For `add` and `remove` the rewrite is best effort: a failure is a warning on stderr and never changes their exit status. Both refuse to edit a config that does not load, so they never reach the rewrite in that state.
 - `config reload` exists to apply a hand edit, so it is strict: a config that does not load leaves every cache untouched and exits 1, and a failed rewrite exits 1.
 - `runex doctor` reports drift and says how to fix it. It never rewrites a cache itself, because a stale cache may be deliberate, for example while a template is being debugged.
 
