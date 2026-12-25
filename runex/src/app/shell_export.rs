@@ -269,7 +269,9 @@ fn clink_binding(trigger: Option<TriggerKey>) -> String {
 
 /// Generate a shell integration script.
 ///
-/// `{BIN}` placeholders in the template are replaced with `bin`.
+/// The template's per-shell binary placeholder (`{BASH_BIN}`,
+/// `{ZSH_BIN}`, `{PWSH_BIN}`, `{CLINK_BIN}`, `{NU_BIN}`) is replaced
+/// with `bin`, quoted for that shell.
 pub(crate) fn export_script(shell: Shell, bin: &str, config: Option<&Config>) -> String {
     let template = match shell {
         Shell::Bash => include_str!("../domain/templates/bash.sh"),
