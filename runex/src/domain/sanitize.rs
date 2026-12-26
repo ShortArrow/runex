@@ -168,6 +168,53 @@ mod tests {
     }
 
     #[test]
+    fn is_deceptive_unicode_covers_every_listed_range() {
+        let ranges: &[(char, char)] = &[
+            ('\u{00AD}', '\u{00AD}'),
+            ('\u{034F}', '\u{034F}'),
+            ('\u{061C}', '\u{061C}'),
+            ('\u{115F}', '\u{1160}'),
+            ('\u{3164}', '\u{3164}'),
+            ('\u{FFA0}', '\u{FFA0}'),
+            ('\u{17B4}', '\u{17B5}'),
+            ('\u{180B}', '\u{180D}'),
+            ('\u{180F}', '\u{180F}'),
+            ('\u{200B}', '\u{200F}'),
+            ('\u{202A}', '\u{202E}'),
+            ('\u{2060}', '\u{206F}'),
+            ('\u{FE00}', '\u{FE0F}'),
+            ('\u{FEFF}', '\u{FEFF}'),
+            ('\u{FFF9}', '\u{FFFB}'),
+            ('\u{E0000}', '\u{E007F}'),
+        ];
+        for &(lo, hi) in ranges {
+            for c in lo..=hi {
+                assert!(is_deceptive_unicode(c), "U+{:04X} must be deceptive", c as u32);
+            }
+        }
+    }
+
+    #[test]
+    fn is_deceptive_unicode_stops_at_each_range_edge() {
+        for c in [
+            '\u{00AC}', '\u{00AE}', '\u{115E}', '\u{1161}', '\u{17B3}', '\u{17B6}', '\u{180A}',
+            '\u{180E}', '\u{1810}', '\u{200A}', '\u{2010}', '\u{2029}', '\u{202F}', '\u{205F}',
+            '\u{2070}', '\u{FDFF}', '\u{FE10}', '\u{FFF8}', '\u{FFFC}', '\u{E0080}',
+        ] {
+            assert!(!is_deceptive_unicode(c), "U+{:04X} must not be deceptive", c as u32);
+        }
+    }
+
+    #[test]
+    fn double_quote_escape_maps_each_char_to_its_sequence() {
+        assert_eq!(double_quote_escape('\\'), Some("\\\\"));
+        assert_eq!(double_quote_escape('"'), Some("\\\""));
+        assert_eq!(double_quote_escape('\n'), Some("\\n"));
+        assert_eq!(double_quote_escape('\r'), Some("\\r"));
+        assert_eq!(double_quote_escape('\t'), Some("\\t"));
+    }
+
+    #[test]
     fn is_deceptive_unicode_allows_normal_chars() {
         assert!(!is_deceptive_unicode('a'));
         assert!(!is_deceptive_unicode(' '));

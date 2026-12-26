@@ -364,6 +364,24 @@ mod tests {
     }
 
     #[test]
+    fn hook_inserts_space_without_expanding_when_cursor_is_mid_word() {
+        let config = sample_config();
+        // The left part `gcm` is a known key, but the cursor sits before `x`.
+        let action = hook(&config, Shell::Bash, "gcmx", 3, always_exists);
+        assert_eq!(action, HookAction::InsertSpace { line: "gcm x".into(), cursor: 4 });
+    }
+
+    #[test]
+    fn hook_clamps_a_cursor_past_the_end_of_the_line() {
+        let config = sample_config();
+        let action = hook(&config, Shell::Bash, "gcm", 99, always_exists);
+        assert_eq!(
+            action,
+            HookAction::Replace { line: "git commit -m ".into(), cursor: 14 }
+        );
+    }
+
+    #[test]
     fn hook_expands_known_token_at_command_position() {
         let config = sample_config();
         let action = hook(&config, Shell::Bash, "gcm", 3, always_exists);
