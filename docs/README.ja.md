@@ -64,7 +64,7 @@ sudo apt install runex                    # Debian / Ubuntu (APT リポジトリ
 winget install ShortArrow.runex           # Windows
 ```
 
-APT リポジトリの追加手順、mise やリリースアーカイブを使う入れ方、対応ターゲットの一覧は [docs/install.ja.md](install.ja.md) にあります。
+APT リポジトリの追加手順、mise やリリースアーカイブを使ったインストール方法、対応ターゲットの一覧は [docs/install.ja.md](install.ja.md) にあります。
 
 ## セットアップ
 

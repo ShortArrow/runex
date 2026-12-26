@@ -199,7 +199,7 @@ $ runex doctor
 | `integration:<shell>` | rc ファイルに `# runex-init` のマーカーとキャッシュの source 行があるか。rc ファイルが無ければ「そのシェルは使っていない」とみなす。マーカーはあるが古い `runex export` 行が残っていれば WARN になり、直し方がそのメッセージに出る |
 | `integration:<shell>:cache` | キャッシュファイルがあるか、ヘッダーのバージョンが現在のものか、記録されたバイナリがまだ存在するか |
 | `integration:clink` | ディスク上の `runex.lua` が、このバイナリの出力と一致するか。runex を更新すると一致しなくなる |
-| `effective_search_path`（Windows のみ） | `when_command_exists` の解決に使う PATH。`+user` と `+system` は、継承した PATH が不完全だったときにレジストリから補った件数。PATH が不完全になるのは、clink が起動した cmd セッションで起きる |
+| `effective_search_path`（Windows のみ） | `when_command_exists` の解決に使う PATH。`+user` と `+system` は、継承した PATH が不完全だったときにレジストリから補った件数。clink が起動した cmd セッションでは、継承した PATH が不完全になることがある |
 
 WARN の行には、直すためのコマンドが必ず書かれています。`runex doctor` 自身はファイルを編集しません。
 

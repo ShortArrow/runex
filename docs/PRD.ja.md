@@ -79,7 +79,7 @@ shell adapters
 - **`cmd/`** — CLI サブコマンドのハンドラ（`Commands` enum の variant ごとに 1 ファイル）。
 - **`util/`** — 末端のヘルパー（シェル検出、command_exists の生成、prompt）。
 
-依存の方向は `cmd → app → domain`、`cmd → util/infra`、`infra → domain` で、一方向かつ循環なし。0.1.14 より前は同じコードを 2 つのクレート（`runex-core` と `runex`）に分けていました。クレート間の `pub` 境界を外部から使うものがなかったため、Phase C で 1 つのクレートに統合しました。
+依存の方向は `cmd → app → domain`、`cmd → util/infra`、`infra → domain` で、一方向かつ循環なし。0.1.14 より前は同じコードを 2 つのクレート（`runex-core` と `runex`）に分けていました。クレート間の `pub` 境界を外部から使うコードがなかったため、Phase C で 1 つのクレートに統合しました。
 
 各シェルのアダプタは薄いテンプレートです。ラインエディタのバッファを読み、`runex hook` を呼び、返された eval 用テキストを適用するだけです。キー押下ごとの判断はすべて Rust 側で行います。アダプタは静的キャッシュファイルとして導入します。clink と PowerShell はバッファを 16 進数で送ります。静的キャッシュにする理由と、16 進数で送る理由は [design.md](design.md)（英語）にあります。
 
@@ -217,7 +217,7 @@ expand = "git commit -m"
 
 - 設定ファイル 1 つで全シェルを統一する
 - 体感の入力時間が減る
-- シェルごとに散在する alias が減る
+- シェルごとの alias の散在が解消する
 
 ---
 

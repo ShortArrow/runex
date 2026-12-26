@@ -138,7 +138,7 @@ nu   = "shift-space"
 
 ## 6b. nu で貼り付けが途中で切れる問題を避ける
 
-**用途:** nu 0.111 以降（reedline）でスペースを含むテキストを貼り付けると、貼り付けの途中で runex の束縛が発火します。nu がキー束縛に使う `executehostcommand` は、束縛が発火した時点でコマンドラインをリセットします。そのため、最初に発火したスペースより後ろが消えます。これは nu 側の挙動で、runex に固有のものではありません。
+**用途:** nu 0.111 以降（reedline）でスペースを含むテキストを貼り付けると、貼り付けの途中で runex の束縛が発火します。nu がキー束縛に使う `executehostcommand` は、束縛が発火した時点でコマンドラインをリセットします。そのため、最初に束縛が発火したスペース以降が消えます。これは nu 側の挙動で、runex に固有のものではありません。
 
 **第 1 の方法（0.1.14 以降）:** Ctrl+V に、トリガーキーの処理を通さずにクリップボードを直接読む束縛を割り当てます。
 
@@ -152,7 +152,7 @@ nu = "ctrl-v"
 
 **動作:** `echo a b c d` を Ctrl+V で貼り付けると、行全体がそのまま入ります。`gst<Space>` は通常どおり展開します。Space は引き続きトリガーとして働き、Ctrl+V はトリガーとは別の処理を通ります。Ctrl+V の束縛が非表示のサブコマンド `runex paste-clipboard` を呼び、クリップボードの内容をバッファに挿入します。
 
-クリップボードの読み取り元は次の順で探します。Windows はネイティブの `OpenClipboard`、macOS は `pbpaste` を使います。Linux は `wl-paste`、`xclip`、`xsel` の順に試し、WSL ではそれらの後の最後の手段として `powershell.exe Get-Clipboard` を試します。`runex paste-clipboard` が "no clipboard provider found" と出したら、いずれかを入れてください。
+クリップボードの読み取り元は次の順で探します。Windows はネイティブの `OpenClipboard`、macOS は `pbpaste` を使います。Linux では `wl-paste`、`xclip`、`xsel` の順に試し、WSL ではそのあと最後に `powershell.exe Get-Clipboard` を試します。`runex paste-clipboard` が "no clipboard provider found" と出したら、いずれかを入れてください。
 
 **注意点:**
 - マウスの中ボタンやターミナルの右クリックによる貼り付けは、Ctrl+V ではなくキーマップ経由で文字を送ります。そのため nu 側の制限を受けたままです。キーボードの Ctrl+V を使うか、下の第 2 の方法を使ってください。
@@ -179,7 +179,7 @@ nu      = "shift-space"
 - `.bashrc` に `runex init` が書いた `eval "$(runex export bash)"` がある。
 - `$PATH` で `~/.local/share/mise/shims` が `~/.cargo/bin` より前にある（`mise activate` の標準的な配置）。
 - `mise install` が `~/.local/share/mise/shims/runex` に shim を置いている。
-- Space を押すたびに `__runex_expand` が `'runex' hook ...` を呼ぶ。PATH を引くと `runex` は mise の shim に解決される。shim が `mise` 本体を起動し、`mise` が本物の runex を `exec` する。WSL の Arch Linux で `time runex hook --shell bash --line ls --cursor 2` を 1 回ずつ計ると、shim 経由で 0.474 秒、バイナリ直接で 0.002 秒でした（2026-05-10）。
+- Space を押すたびに `__runex_expand` が `'runex' hook ...` を呼ぶ。シェルが `PATH` を検索すると、`runex` として mise の shim が見つかる。shim が `mise` 本体を起動し、`mise` が本物の runex を `exec` する。WSL の Arch Linux で `time runex hook --shell bash --line ls --cursor 2` を 1 回ずつ計ると、shim 経由では 0.474 秒、バイナリを直接実行すると 0.002 秒でした（2026-05-10）。
 
 **対処:** `runex init <shell>` を一度実行し直します。
 
@@ -197,7 +197,7 @@ runex doctor
 # integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
 ```
 
-この行が WARN なら、そのメッセージに直すためのコマンドが書かれています。通常は、上の `runex init` の再実行です。
+この行が WARN なら、本文に直すためのコマンドが書かれています。通常は、上の `runex init` の再実行です。
 
 **関連する小さな改善:** `runex hook` は `when_command_exists` の確認に `which::which` を使い、`$PATH` を走査します。WSL では Windows 側から継承した `/mnt/c/...` のエントリが 90 個以上あり、それぞれが 9p 越しに stat されます。WSL の中で Windows のツールを使わないなら、`.bashrc` でそれらを外せます。
 
@@ -436,7 +436,7 @@ up3<Space>     # → cd ../../../
 up10<Space>    # → cd ../../../../../../../../../../
 ```
 
-`key` の `{number}` は末尾の数字を受け取ります。`expand` の `{number}` は、`number` の文字列をその数字の回数だけ繰り返したものに置き換わります。
+`key` の `{number}` は末尾の数字を受け取ります。`expand` の `{number}` は、`number` を、受け取った数の回数だけ繰り返した文字列に置き換わります。
 
 ### 完全一致のルールと共存させる
 
@@ -500,7 +500,7 @@ glob の key で特別な意味を持つのは `*` と `?` だけで、`*` は 1
 
 ## 16. glob では書けないトークンを正規表現の key で扱う
 
-**用途:** `g.co`、`g.st`、`g.sw` などを `git <残り>` へ展開する。ただし残りが語の文字（`\w`）だけでできている場合に限る。`g.` だけや `g.co-x` は打ったままにする。
+**用途:** `g.co`、`g.st`、`g.sw` などを `git <残り>` へ展開する。ただし、残りが正規表現の `\w` に一致する文字だけでできている場合に限る。`g.` だけや `g.co-x` は打ったままにする。
 
 ```toml
 [[abbr]]
