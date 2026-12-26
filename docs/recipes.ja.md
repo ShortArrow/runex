@@ -4,7 +4,7 @@
 
 コピーしてそのまま使える `config.toml` の設定例です。やりたいことに合うレシピを選び、`[[abbr]]` ブロックを設定ファイルに貼り付け、トリガーキーを押してください。
 
-貼り付けたら `runex config reload` を実行し、新しいシェルを開いてください。多くのシェルでは、フックがキー押下のたびに設定を読むので、貼り付けた `[[abbr]]` は次のキー押下から効きます。ただし Git Bash は略語の表をシェル連携に埋め込み、`[keybind]`（レシピ 5、6、6b）はどのシェルでも埋め込まれるので、reload がどこでも成り立つ規則です。
+貼り付けたら `runex config reload` を実行し、新しいシェルを開いてください。多くのシェルでは、フックがキー押下のたびに設定を読むので、貼り付けた `[[abbr]]` は次のキー押下から効きます。ただし Git Bash では略語の表がシェル連携に埋め込まれます。`[keybind]`（レシピ 5、6、6b）はどのシェルでも埋め込まれます。そのため、どのシェルでも reload を実行するのが確実です。
 
 設定ファイルは `$XDG_CONFIG_HOME/runex/config.toml` にあります。この環境変数が無いときは `~/.config/runex/config.toml` です。`RUNEX_CONFIG=<path>` または `runex --config <path>` で上書きできます。
 
@@ -48,7 +48,7 @@ expand = "git pull"
 
 ## 2. `bat` があるときだけ `cat` を置き換える
 
-**用途:** ページャが入っている環境では `bat` を使い、無い環境では `cat` のままにする。
+**用途:** `bat` が入っている環境では `bat` を使い、無い環境では `cat` のままにする。
 
 ```toml
 [[abbr]]
@@ -63,7 +63,7 @@ when_command_exists = ["bat"]
 
 ## 3. 3 段のフォールバックチェーン
 
-**用途:** `eza` があれば `eza`、無ければ `lsd`、それも無ければ `ls` を使う。runex は `[[abbr]]` を上から順に評価し、`when_command_exists` を満たす最初のルールを採用します。条件の無いルールは常に満たします。
+**用途:** `eza` があれば `eza`、無ければ `lsd`、それも無ければ `ls` を使う。runex は `[[abbr]]` を上から順に評価し、`when_command_exists` を満たす最初のルールを採用します。条件の無いルールは、常に条件を満たすものとして扱います。
 
 ```toml
 [[abbr]]
@@ -105,7 +105,7 @@ expand = 'gh issue create --title "{}" --body ""'
 
 ## 5. シェルごとに違うトリガーキー
 
-**用途:** bash では Alt+Space、それ以外のシェルでは Space で展開する。
+**用途:** bash では Alt+Space、それ以外のシェルでは Space で展開する。bash の readline は、修飾キーとの組み合わせを比較的素直に扱えるためです。
 
 ```toml
 [keybind.trigger]
@@ -132,15 +132,15 @@ pwsh = "shift-space"
 nu   = "shift-space"
 ```
 
-**動作:** `gst<Shift+Space>` は `gst ` のまま残り、`<Space>` は展開します。bash と zsh は Shift+Space を確実に検出できないので、この 2 つで使うなら `"alt-space"` を割り当ててください。
+**動作:** `gst<Shift+Space>` と打つと `gst ` のまま残り、`gst<Space>` と打つと展開されます。bash と zsh は Shift+Space を確実に検出できないので、この 2 つで使うなら `"alt-space"` を割り当ててください。
 
 ---
 
 ## 6b. nu で貼り付けが途中で切れる問題を避ける
 
-**用途:** nu（0.111 以降の reedline）でスペースを含むテキストを貼り付けると、貼り付けの途中で runex の束縛が発火します。nu がキー束縛に使う `executehostcommand` は発火時にコマンドラインをリセットするため、最初のスペース以降が消えます。これは nu 側の挙動で、runex に固有のものではありません。
+**用途:** nu 0.111 以降（reedline）でスペースを含むテキストを貼り付けると、貼り付けの途中で runex の束縛が発火します。nu がキー束縛に使う `executehostcommand` は、束縛が発火した時点でコマンドラインをリセットします。そのため、最初に束縛が発火したスペース以降が消えます。これは nu 側の挙動で、runex に固有のものではありません。
 
-**第 1 の方法（0.1.14 以降）:** Ctrl+V に、キー押下ごとのトリガーを通さずにクリップボードを直接読む束縛を割り当てます。
+**第 1 の方法（0.1.14 以降）:** Ctrl+V に、トリガーキーの処理を通さずにクリップボードを直接読む束縛を割り当てます。
 
 ```toml
 [keybind.trigger]
@@ -150,13 +150,13 @@ default = "space"
 nu = "ctrl-v"
 ```
 
-**動作:** `echo a b c d` を Ctrl+V で貼り付けると、行全体がそのまま入ります。`gst<Space>` は通常どおり展開します。Space はトリガーのままで、Ctrl+V は別経路です。束縛が非表示のサブコマンド `runex paste-clipboard` を呼び、クリップボードの内容をバッファに挿入します。
+**動作:** `echo a b c d` を Ctrl+V で貼り付けると、行全体がそのまま入ります。`gst<Space>` は通常どおり展開します。Space は引き続きトリガーとして働き、Ctrl+V はトリガーとは別の処理を通ります。Ctrl+V の束縛が非表示のサブコマンド `runex paste-clipboard` を呼び、クリップボードの内容をバッファに挿入します。
 
-クリップボードの読み取り元は次の順で探します。Windows はネイティブの `OpenClipboard`、Linux は `wl-paste`、`xclip`、`xsel` の順、WSL はその後に `powershell.exe Get-Clipboard`、macOS は `pbpaste` です。`runex paste-clipboard` が "no clipboard provider found" と出したら、いずれかを入れてください。
+クリップボードの読み取り元は次の順で探します。Windows はネイティブの `OpenClipboard`、macOS は `pbpaste` を使います。Linux では `wl-paste`、`xclip`、`xsel` の順に試し、WSL ではそのあと最後に `powershell.exe Get-Clipboard` を試します。`runex paste-clipboard` が "no clipboard provider found" と出したら、いずれかを入れてください。
 
 **注意点:**
 - マウスの中ボタンやターミナルの右クリックによる貼り付けは、Ctrl+V ではなくキーマップ経由で文字を送ります。そのため nu 側の制限を受けたままです。キーボードの Ctrl+V を使うか、下の第 2 の方法を使ってください。
-- **Windows Terminal は Ctrl+V を nu に渡す前に横取りします。** 既定で Ctrl+V が `paste` に割り当てられているためです。Ctrl+V を素通しするターミナル（WezTerm と Alacritty で確認済み）に替えるか、Windows Terminal の `settings.json` でその束縛を変更してください。macOS の Terminal.app と Linux の主要なターミナルは Ctrl+V をそのまま nu に渡します。
+- **Windows Terminal は Ctrl+V を nu に渡す前に横取りします。** 既定で Ctrl+V が `paste` に割り当てられているためです。Ctrl+V を素通しするターミナル（WezTerm と Alacritty で確認済み）に替えるか、Windows Terminal の `settings.json` でその束縛を変更してください。macOS の Terminal.app と Linux のほとんどのターミナルは Ctrl+V をそのまま nu に渡します。
 
 **第 2 の方法:** トリガーを、貼り付けの文字列には含まれないキーに変えます。
 
@@ -166,20 +166,20 @@ default = "space"
 nu      = "shift-space"
 ```
 
-これで `echo a b c d` を貼り付けても切れません。展開したいときは `gst<Shift+Space>` と押します。bash、zsh、pwsh、clink は Space のままで問題ありません。pwsh は貼り付け中フラグを立ててフックを飛ばし、clink の lua 束縛は単独のキー押下でしか発火せず、bash と zsh には貼り付け中に発火する経路がありません。
+これで `echo a b c d` を貼り付けても切れません。展開したいときは `gst<Shift+Space>` と押します。bash、zsh、pwsh、clink は Space のままで問題ありません。pwsh は貼り付け中のフラグを立ててフックを飛ばします。clink の lua の束縛は、キーを単独で押したときにしか発火しません。bash と zsh では、貼り付け中に束縛が発火することはありません。
 
 ---
 
 ## 6c. WSL と mise の組み合わせでキー押下が遅い
 
-**用途:** WSL の Linux で Space を押すたびにプロンプトが 1 秒ほど消えてから展開される。原因は、キー押下のたびに mise が起動していること。現在の `runex init` が書く静的キャッシュで解消します。
+**用途:** WSL の Linux で Space を押すたびに、プロンプトが 1 秒ほど消えてから略語が展開される。原因は、キー押下のたびに mise が起動していること。現在の `runex init` が書く静的キャッシュで解消します。
 
 **症状（0.1.14 以前）:**
 
 - `.bashrc` に `runex init` が書いた `eval "$(runex export bash)"` がある。
 - `$PATH` で `~/.local/share/mise/shims` が `~/.cargo/bin` より前にある（`mise activate` の標準的な配置）。
 - `mise install` が `~/.local/share/mise/shims/runex` に shim を置いている。
-- Space を押すたびに `__runex_expand` が `'runex' hook ...` を呼ぶ。PATH は `runex` を mise の shim に解決し、shim が `mise` 本体を起動し、`mise` が本物の runex を `exec` する。WSL の Arch Linux で `time runex hook --shell bash --line ls --cursor 2` を 1 回ずつ計ると、shim 経由で 0.474 秒、バイナリ直接で 0.002 秒でした（2026-05-10）。
+- Space を押すたびに `__runex_expand` が `'runex' hook ...` を呼ぶ。シェルが `PATH` を検索すると、`runex` として mise の shim が見つかる。shim が `mise` 本体を起動し、`mise` が本物の runex を `exec` する。WSL の Arch Linux で `time runex hook --shell bash --line ls --cursor 2` を 1 回ずつ計ると、shim 経由では 0.474 秒、バイナリを直接実行すると 0.002 秒でした（2026-05-10）。
 
 **対処:** `runex init <shell>` を一度実行し直します。
 
@@ -197,7 +197,7 @@ runex doctor
 # integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
 ```
 
-この行が WARN なら、本文に直すためのコマンドが書かれています。通常は上の再実行です。
+この行が WARN なら、本文に直すためのコマンドが書かれています。通常は、上の `runex init` の再実行です。
 
 **関連する小さな改善:** `runex hook` は `when_command_exists` の確認に `which::which` を使い、`$PATH` を走査します。WSL では Windows 側から継承した `/mnt/c/...` のエントリが 90 個以上あり、それぞれが 9p 越しに stat されます。WSL の中で Windows のツールを使わないなら、`.bashrc` でそれらを外せます。
 
@@ -206,7 +206,7 @@ PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/c/' | paste -sd ':' -)
 export PATH
 ```
 
-これは `which::which` の走査を減らすだけの任意の設定です。静的キャッシュが入ったあとは、runex 自体の起動は PATH の形に左右されません。
+これは、キャッシュに無いコマンドを `which::which` が探すときの走査を減らすだけの任意の設定で、runex のインストールとは関係ありません。静的キャッシュが入ったあとは、runex 自体の起動は PATH の中身に左右されません。
 
 ---
 
@@ -436,11 +436,11 @@ up3<Space>     # → cd ../../../
 up10<Space>    # → cd ../../../../../../../../../../
 ```
 
-`{number}` は `key` では末尾の数字を受け取り、`expand` では `number` を受け取った回数だけ繰り返した文字列に置き換わります。
+`key` の `{number}` は末尾の数字を受け取ります。`expand` の `{number}` は、`number` を、受け取った数の回数だけ繰り返した文字列に置き換わります。
 
 ### 完全一致のルールと共存させる
 
-完全一致の key を持つルールは、パターンのルールより常に優先されます。パターンの上に特例を重ねられます。
+完全一致の key を持つルールは、パターンのルールより常に優先されます。そのため、パターンに一致するトークンのうち特定のものだけに、別の展開を指定できます。
 
 ```toml
 [[abbr]]
@@ -490,7 +490,7 @@ k.gp<Space>    # → kubectl gp
 kill<Space>    # kill のまま
 ```
 
-`*` は 0 文字以上の任意の文字列に、`?` はちょうど 1 文字に一致し、`expand` の `{*}` には `*` が一致した部分が入ります。完全一致と `{number}` のルールが先に試されるので、`k.ga` を個別に書けばそちらが glob に勝ちます。
+`*` は 0 文字以上の任意の文字列に、`?` はちょうど 1 文字に一致します。`expand` の `{*}` には `*` が一致した部分が入ります。完全一致と `{number}` のルールが先に試されるので、`k.ga` を個別に書けば、そちらが glob のルールより優先されます。
 
 key の `.` は、実在のコマンドと重ならないための区切りです。`k*` だけにすると、他のルールに当たらない `k` 始まりのトークンがすべて対象になり、コマンド位置で打った `kill` は `kubectl ill` に変わってしまいます。
 
@@ -500,7 +500,7 @@ glob の key で特別な意味を持つのは `*` と `?` だけで、`*` は 1
 
 ## 16. glob では書けないトークンを正規表現の key で扱う
 
-**用途:** `g.co`、`g.st`、`g.sw` などを `git <残り>` へ展開する。ただし残りが英数字の語である場合に限り、`g.` だけや `g.co-x` は打ったままにする。
+**用途:** `g.co`、`g.st`、`g.sw` などを `git <残り>` へ展開する。ただし、残りが正規表現の `\w` に一致する文字だけでできている場合に限る。`g.` だけや `g.co-x` は打ったままにする。
 
 ```toml
 [[abbr]]

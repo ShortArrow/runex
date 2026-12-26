@@ -2,7 +2,7 @@
 
 [English](setup.md) | 日本語
 
-シェルへの連携は `runex init` が行います。このページでは、`runex init` が書くファイル、決して触らないもの、シェルごとの注意点、`runex doctor` での確認方法を説明します。
+`runex init` が runex とシェルを連携させます。このページでは、`runex init` が書くファイル、決して触らないもの、シェルごとの注意点、`runex doctor` での確認方法を説明します。
 
 ## `runex init` を実行する
 
@@ -41,7 +41,7 @@ Next steps:
 | nu | `~/.cache/runex/integration.nu` | `%LOCALAPPDATA%\runex\integration.nu` |
 | clink | `~/.local/share/clink/runex.lua` | `%LOCALAPPDATA%\clink\runex.lua` |
 
-clink の置き場所は環境変数 `RUNEX_CLINK_LUA_PATH` で変更できます。
+clink 用の lua ファイルの置き場所は、環境変数 `RUNEX_CLINK_LUA_PATH` で変更できます。
 
 キャッシュファイルの先頭には 3 行のヘッダーがあります。
 
@@ -69,7 +69,7 @@ nu の行は nushell 0.102 以降を必要とします。`source null` が何も
 
 ## キャッシュが再生成されるタイミング
 
-キャッシュファイルには `[keybind]` の設定が埋め込まれます。MSYS2 や Cygwin 上の bash（Git Bash）では略語の表も埋め込まれます。この経路はフックを呼ばずにシェルの中で展開するためです。それ以外のシェルではフックがキー押下のたびに `config.toml` を読むので、追加した `[[abbr]]` は次のキー押下から効きます。どのシェルでも成り立つ規則は 1 つです。`config.toml` を手で編集したら `runex config reload` を実行し、新しいシェルを開いてください。
+キャッシュファイルには `[keybind]` の設定が埋め込まれます。MSYS2 や Cygwin 上の bash（Git Bash）では略語の表も埋め込まれます。これらの環境では、フックを呼ばずにシェルの中で略語を展開するためです。それ以外のシェルではフックがキー押下のたびに `config.toml` を読むので、追加した `[[abbr]]` は次のキー押下から効きます。どのシェルでも成り立つ規則があります。`config.toml` を手で編集したら `runex config reload` を実行し、新しいシェルを開いてください。
 
 | 契機 | キャッシュへの影響 |
 |---|---|
@@ -90,16 +90,16 @@ zsh: not installed (run `runex init zsh` to create its cache)
 
 ## `runex init` が決してしないこと
 
-- 既存の設定ファイルを上書きしない。`create_new` で作成するので、既にあるファイルはそのまま残り、その旨を表示する。
+- 既存の設定ファイルを上書きしない。`create_new` で作成するので、ファイルが既にあれば中身は変えず、その旨を表示する。
 - あなたが書いた行を変更しない。rc ファイルは追記モードで開き、ブロックは最終バイトの後ろに置く。
 - rc ファイルのパスにあるシンボリックリンクを辿らない。Unix では `O_NOFOLLOW` で開く。
 - 二重に追記しない。`# runex-init` のマーカーが既にあれば、rc ファイルには触れない。
 - rc ファイルを 1 MB より先まで読まない。それより大きいファイルではマーカーの確認を飛ばすので、ブロックがもう 1 つ追記されることがある。既存の内容はそのまま残る。
-- 書きかけのキャッシュを残さない。隣に一時ファイルを書いて同期し、名前を変えて置き換える。
+- 書きかけのキャッシュを残さない。同じディレクトリの一時ファイルに書いて同期し、名前を変えて置き換える。
 
-rc ファイルに関する保証は `runex/tests/cli_integration.rs` のテストで、キャッシュの原子的な書き込みは `runex/src/infra/integration_cache.rs` の単体テストで固定しています。
+rc ファイルに関する保証は `runex/tests/cli_integration.rs` のテストで確かめています。キャッシュを原子的に書き込むことは、`runex/src/infra/integration_cache.rs` の単体テストで確かめています。
 
-**アンインストール**は、rc ファイルの `# runex-init` から次の空行までを削除し、キャッシュファイルを削除します。設定も不要なら `~/.config/runex/config.toml` を削除してください。
+**アンインストールするには**、rc ファイルの `# runex-init` から次の空行までを削除し、キャッシュファイルも削除してください。設定も不要なら `~/.config/runex/config.toml` を削除してください。
 
 ## dotfiles を自分で管理している場合
 
@@ -117,7 +117,7 @@ EOF
 
 `runex export` も `runex init` と同じく、実行中のバイナリの絶対パスを埋め込みます。runex の置き場所が異なるマシン間で同じ rc ファイルを使うなら、`--bin runex` を付けてください。キー押下ごとに `PATH` から runex を探す形になります。
 
-`runex doctor` は `# runex-init` のマーカーとキャッシュのヘッダーを確認します。マーカーが無い rc ファイルは "marker missing" と報告されます。0.1.16 より前の `eval "$(runex export bash)"` が残っている rc ファイルは outdated と報告されます。この形でも動きますが、シェル起動のたびに `runex export` が走り、キャッシュは使われません。
+`runex doctor` は `# runex-init` のマーカーとキャッシュのヘッダーを確認します。マーカーが無い rc ファイルは "marker missing" と報告されます。0.1.16 より前の runex で入れた `eval "$(runex export bash)"` が残っている rc ファイルは outdated と報告されます。この形でも動きますが、シェル起動のたびに `runex export` が走り、キャッシュは使われません。
 
 ## シェルごとの注意点
 
@@ -171,11 +171,11 @@ runex init clink
 
 clink のスクリプトディレクトリに `runex.lua` を書きます。現在の出力と異なるファイルが既にあるときは、上書き前に確認を求めます。実行後は新しい cmd ウィンドウを開いてください。
 
-clink から runex への経路は cmd.exe のコマンドラインだけです。cmd.exe の引数には `"`、`%`、`!` を安全に含められないため、lua ファイルはバッファを 16 進数に変換して渡します。cmd.exe が `cmd /c` の後ろに受け付けるのは最大 8158 文字です（Windows 11 で計測）。このため、およそ 3900 バイトを超えるバッファは展開されず、トリガーキーは通常のスペースを入れます。16 進数で送る理由は [design.md](design.md#the-buffer-travels-as-hex-where-a-host-rewrites-arguments)（英語）にあります。
+clink は cmd.exe のコマンドラインを通して runex を呼びます。cmd.exe の引数には `"`、`%`、`!` を安全に含められないため、lua ファイルはバッファを 16 進数に変換して渡します。cmd.exe が `cmd /c` の後ろに受け付けるのは最大 8158 文字です（Windows 11 で計測）。このため、およそ 3900 バイトを超えるバッファは展開されず、トリガーキーは通常のスペースを入れます。16 進数で送る理由は [design.md](design.md#the-buffer-travels-as-hex-where-a-host-rewrites-arguments)（英語）にあります。
 
 ## `runex doctor` で確認する
 
-`runex doctor` は設定の検証、`when_command_exists` に書いたコマンドの解決、各シェルの連携状態を 1 回でまとめて確認します。
+`runex doctor` は設定を検証し、`when_command_exists` に書いたコマンドをすべて解決し、各シェルの連携状態を調べます。
 
 ```
 $ runex doctor
@@ -196,10 +196,10 @@ $ runex doctor
 
 | 行 | 意味 |
 |---|---|
-| `integration:<shell>` | rc ファイルに `# runex-init` のマーカーとキャッシュの source 行があるか。rc ファイルが無ければ「そのシェルは使っていない」とみなす。マーカーはあるが古い `runex export` 行が残っていれば WARN になり、直し方が本文に出る |
+| `integration:<shell>` | rc ファイルに `# runex-init` のマーカーとキャッシュの source 行があるか。rc ファイルが無ければ「そのシェルは使っていない」とみなす。マーカーはあるが古い `runex export` 行が残っていれば WARN になり、直し方がそのメッセージに出る |
 | `integration:<shell>:cache` | キャッシュファイルがあるか、ヘッダーのバージョンが現在のものか、記録されたバイナリがまだ存在するか |
 | `integration:clink` | ディスク上の `runex.lua` が、このバイナリの出力と一致するか。runex を更新すると一致しなくなる |
-| `effective_search_path`（Windows のみ） | `when_command_exists` の解決に使う PATH。`+user` と `+system` は、継承した PATH が不完全だったときにレジストリから補った件数。clink が起動した cmd セッションで起きる |
+| `effective_search_path`（Windows のみ） | `when_command_exists` の解決に使う PATH。`+user` と `+system` は、継承した PATH が不完全だったときにレジストリから補った件数。clink が起動した cmd セッションでは、継承した PATH が不完全になることがある |
 
 WARN の行には、直すためのコマンドが必ず書かれています。`runex doctor` 自身はファイルを編集しません。
 
@@ -208,9 +208,9 @@ WARN の行には、直すためのコマンドが必ず書かれています。
 トリガーキーを押しても展開されず、スペースが入るだけのときは次の順で確認します。
 
 1. `runex doctor` を実行する。WARN の行に直し方が書いてある。
-2. **`runex hook` が `unrecognized subcommand` で失敗する。** `PATH` の先にある別の `runex` が、連携スクリプトより古い。`which runex` と `runex version` でどのバイナリが応答したかを確認し、古い方を削除または更新する。連携スクリプトはフックが失敗すると通常のスペースを入れるので、キー束縛の不具合に見える。
+2. **`runex hook` が `unrecognized subcommand` で失敗する。** `PATH` で先に見つかる別の `runex` が、連携スクリプトの想定より古い。`which runex` と `runex version` でどのバイナリが応答したかを確認し、古い方を削除または更新する。連携スクリプトはフックが失敗すると通常のスペースを入れるので、キー束縛の不具合に見える。
 3. **runex を更新したら clink で展開されなくなった。** `runex.lua` は自動では更新されない。`runex init clink` を実行し、新しい cmd ウィンドウを開く。`runex doctor` では `integration:clink: outdated` と表示される。
-4. **clink で `lsd` を入れているのに `command:lsd not found` と出る。** clink が起動した cmd セッションは、不完全な PATH を継承することがある。runex はレジストリのユーザーとシステムの `Environment\Path` を補うので、どちらにも無いディレクトリはいずれかに追加する。
+4. **`lsd` を入れているのに、clink で `command:lsd not found` と出る。** clink が起動した cmd セッションは、不完全な PATH を継承することがある。runex はレジストリのユーザーとシステムの `Environment\Path` から PATH を補う。どちらにも無いディレクトリは、どちらかに自分で追加する。
 5. **pwsh で marker found と出るのに Space が効かない。** 順に、PSReadLine が読み込まれていない（`Get-Module PSReadLine` が何も出さない）、5.1 の実行ポリシーが `Restricted`、`AllSigned` が新しい PSReadLine を拒否している、のいずれか。対処のコマンドは [PowerShell の節](#powershell) にある。
 6. **pwsh で `__runex_queued_key_count` が認識されない。** キャッシュファイルにヘッダーが 2 つある。`runex export pwsh` の出力に別のヘッダーを連結したときに起きる。対話ガードが関数定義を読み飛ばすので、`runex init pwsh` でキャッシュを書き直す。
 7. **手で追加したルールが効かない。** `runex config reload` を実行して新しいシェルを開く。`[keybind]` の編集には常に必要で、`[[abbr]]` の編集は略語の表がキャッシュに入る Git Bash で必要になる。
