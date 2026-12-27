@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex init <shell>` with a shell name runex does not support (e.g.
+  `runex init fish`) fails before asking about or creating the config
+  file. It used to create the config first and then fail, leaving the
+  file behind.
 - `runex init` no longer prints "Try `gst<Space>` — it should expand"
   and a reload step when the user declined the shell-integration
   prompt. It says integration was not installed and to run

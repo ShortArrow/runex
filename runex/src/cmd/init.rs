@@ -28,6 +28,21 @@ pub(crate) fn handle(
     yes: bool,
     env: &dyn HomeDirResolver,
 ) -> CmdResult {
+    // Reject an unknown shell name before any prompt or write.
+    let shell = if let Some(s) = shell_override {
+        s.parse::<Shell>().map_err(|e: crate::domain::shell::ShellParseError| {
+            Box::<dyn std::error::Error>::from(e.to_string())
+        })?
+    } else {
+        detect_shell().unwrap_or_else(|| {
+            eprintln!(
+                "Could not detect shell. Defaulting to bash. \
+                 Use `runex init <shell>` (e.g. `runex init pwsh`) to target a specific shell."
+            );
+            Shell::Bash
+        })
+    };
+
     let msg = format!("Create config at {}?", sanitize_for_display(&config_path.display().to_string()));
     if yes || prompt_confirm(&msg) {
         if let Some(parent) = config_path.parent() {
@@ -51,19 +66,6 @@ pub(crate) fn handle(
         println!("Skipped config creation.");
     }
 
-    let shell = if let Some(s) = shell_override {
-        s.parse::<Shell>().map_err(|e: crate::domain::shell::ShellParseError| {
-            Box::<dyn std::error::Error>::from(e.to_string())
-        })?
-    } else {
-        detect_shell().unwrap_or_else(|| {
-            eprintln!(
-                "Could not detect shell. Defaulting to bash. \
-                 Use `runex init <shell>` (e.g. `runex init pwsh`) to target a specific shell."
-            );
-            Shell::Bash
-        })
-    };
 
     let integration = match shell {
         Shell::Clink => install_clink_lua(yes, &config_path, env)?,
@@ -548,6 +550,19 @@ mod tests {
                 CacheRefresh::NotInstalled { shell: Shell::Nu },
             ]
         );
+    }
+
+    #[test]
+    fn given_no_config_when_init_names_an_unknown_shell_then_it_fails_before_creating_the_config() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let home = tmp.path();
+        let env = env_with(home);
+        let cfg_path = home.join("config.toml");
+
+        let err = handle(cfg_path.clone(), Some("fish"), true, &env)
+            .expect_err("unknown shell must be an error");
+        assert!(err.to_string().contains("unknown shell 'fish'"), "{err}");
+        assert!(!cfg_path.exists(), "config must not be created: {:?}", cfg_path);
     }
 
     #[test]
