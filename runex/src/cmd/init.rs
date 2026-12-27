@@ -28,6 +28,21 @@ pub(crate) fn handle(
     yes: bool,
     env: &dyn HomeDirResolver,
 ) -> CmdResult {
+    // Reject an unknown shell name before any prompt or write.
+    let shell = if let Some(s) = shell_override {
+        s.parse::<Shell>().map_err(|e: crate::domain::shell::ShellParseError| {
+            Box::<dyn std::error::Error>::from(e.to_string())
+        })?
+    } else {
+        detect_shell().unwrap_or_else(|| {
+            eprintln!(
+                "Could not detect shell. Defaulting to bash. \
+                 Use `runex init <shell>` (e.g. `runex init pwsh`) to target a specific shell."
+            );
+            Shell::Bash
+        })
+    };
+
     let msg = format!("Create config at {}?", sanitize_for_display(&config_path.display().to_string()));
     if yes || prompt_confirm(&msg) {
         if let Some(parent) = config_path.parent() {
@@ -51,31 +66,39 @@ pub(crate) fn handle(
         println!("Skipped config creation.");
     }
 
-    let shell = if let Some(s) = shell_override {
-        s.parse::<Shell>().map_err(|e: crate::domain::shell::ShellParseError| {
-            Box::<dyn std::error::Error>::from(e.to_string())
-        })?
-    } else {
-        detect_shell().unwrap_or_else(|| {
-            eprintln!(
-                "Could not detect shell. Defaulting to bash. \
-                 Use `runex init <shell>` (e.g. `runex init pwsh`) to target a specific shell."
-            );
-            Shell::Bash
-        })
-    };
 
-    let rc_path_for_next_steps = match shell {
-        Shell::Clink => {
-            install_clink_lua(yes, &config_path, env)?;
-            None
-        }
+    let integration = match shell {
+        Shell::Clink => install_clink_lua(yes, &config_path, env)?,
         _ => install_rcfile_integration(shell, &config_path, yes, env)?,
     };
 
     println!();
-    println!("{}", runex_init::next_steps_message(shell, rc_path_for_next_steps.as_deref()));
+    match integration {
+        Integration::Installed(rc_path) => {
+            println!("{}", runex_init::next_steps_message(shell, rc_path.as_deref()))
+        }
+        Integration::Declined => println!("{}", runex_init::declined_integration_message(shell)),
+    }
     Ok(CmdOutcome::Ok)
+}
+
+/// What the integration step left behind, for the closing blurb.
+enum Integration {
+    /// Installed, refreshed or already present; carries the rcfile path
+    /// for the reload hint (`None` when there is no rcfile).
+    Installed(Option<PathBuf>),
+    /// The user answered no to the only prompt that would install it.
+    Declined,
+}
+
+/// Outcome of a declined rcfile prompt: a declined refresh leaves the
+/// integration that the rcfile already sources in place.
+fn declined_rcfile_prompt(marker_present: bool, rc_path: PathBuf) -> Integration {
+    if marker_present {
+        Integration::Installed(Some(rc_path))
+    } else {
+        Integration::Declined
+    }
 }
 
 /// Shell integration installer for bash/zsh/pwsh/nu.
@@ -103,14 +126,14 @@ fn install_rcfile_integration(
     config_path: &Path,
     yes: bool,
     env: &dyn HomeDirResolver,
-) -> Result<Option<PathBuf>, Box<dyn std::error::Error>> {
+) -> Result<Integration, Box<dyn std::error::Error>> {
     let Some(rc_path) = crate::infra::env::rc_file_for(shell, env) else {
         println!(
             "Shell integration for {:?} must be added manually. \
              Run `runex export {:?}` for the script.",
             shell, shell
         );
-        return Ok(None);
+        return Ok(Integration::Installed(None));
     };
 
     // Resolve the cache file location for this shell. clink lands
@@ -146,7 +169,7 @@ fn install_rcfile_integration(
     };
     if !(yes || prompt_confirm(&msg)) {
         println!("Skipped shell integration.");
-        return Ok(Some(rc_path));
+        return Ok(declined_rcfile_prompt(marker_present, rc_path));
     }
 
     // Write the cache file (idempotent: atomic replace, regenerates
@@ -195,7 +218,7 @@ fn install_rcfile_integration(
         );
     }
 
-    Ok(Some(rc_path))
+    Ok(Integration::Installed(Some(rc_path)))
 }
 
 /// Write the clink lua integration to the resolved install path.
@@ -210,7 +233,11 @@ fn install_rcfile_integration(
 /// keybind / abbr config (clink's lua bakes a `RUNEX_BIN` reference,
 /// not abbreviation tables, so the dependency is light — but still
 /// correct to thread through).
-fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -> CmdResult {
+fn install_clink_lua(
+    yes: bool,
+    config_path: &Path,
+    env: &dyn HomeDirResolver,
+) -> Result<Integration, Box<dyn std::error::Error>> {
     use crate::infra::integration_check::{check_clink_lua_freshness, IntegrationCheck};
 
     // Compute the canonical export content for *this* runex binary.
@@ -233,7 +260,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
     match probe {
         IntegrationCheck::Ok { detail, .. } => {
             println!("clink integration already up-to-date ({detail}).");
-            return Ok(CmdOutcome::Ok);
+            return Ok(Integration::Installed(None));
         }
         IntegrationCheck::Outdated { path, .. } => {
             let msg = format!(
@@ -242,7 +269,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
             );
             if !(yes || prompt_confirm(&msg)) {
                 println!("Skipped clink integration update.");
-                return Ok(CmdOutcome::Ok);
+                return Ok(Integration::Installed(None));
             }
         }
         IntegrationCheck::Skipped { .. } | IntegrationCheck::Missing { .. } => {
@@ -253,7 +280,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
             );
             if !(yes || prompt_confirm(&msg)) {
                 println!("Skipped clink integration.");
-                return Ok(CmdOutcome::Ok);
+                return Ok(Integration::Declined);
             }
         }
     }
@@ -263,7 +290,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
         "Wrote clink integration to {}",
         sanitize_for_display(&install_path.display().to_string())
     );
-    Ok(CmdOutcome::Ok)
+    Ok(Integration::Installed(None))
 }
 
 /// Write `contents` to `install_path` with two safety properties the
@@ -474,12 +501,68 @@ mod tests {
     use crate::infra::env::EnvHomeDir;
     use std::collections::HashMap;
 
+    #[test]
+    fn given_integration_already_sourced_when_refresh_is_declined_then_it_counts_as_installed() {
+        let rc = PathBuf::from("rc");
+        assert!(matches!(
+            declined_rcfile_prompt(true, rc.clone()),
+            Integration::Installed(Some(p)) if p == rc
+        ));
+        assert!(matches!(declined_rcfile_prompt(false, rc), Integration::Declined));
+    }
+
+
     fn env_with(home: &std::path::Path) -> EnvHomeDir<impl Fn(&str) -> Option<String> + Send + Sync> {
         let owned: HashMap<String, String> = HashMap::from([(
             "HOME".to_string(),
             home.to_string_lossy().into_owned(),
         )]);
         EnvHomeDir::new(move |n| owned.get(n).cloned())
+    }
+
+    #[test]
+    fn refresh_caches_with_reports_a_directory_at_the_cache_path() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let cache_root = tmp.path().join("cache");
+        let owned: HashMap<String, String> = HashMap::from([
+            ("HOME".to_string(), tmp.path().to_string_lossy().into_owned()),
+            ("XDG_CACHE_HOME".to_string(), cache_root.to_string_lossy().into_owned()),
+        ]);
+        let env = EnvHomeDir::new(move |n| owned.get(n).cloned());
+        let bash_cache = crate::infra::integration_cache::cache_path(Shell::Bash, &env)
+            .unwrap()
+            .unwrap();
+        assert!(bash_cache.starts_with(&cache_root), "cache must stay in the tempdir");
+        std::fs::create_dir_all(&bash_cache).unwrap();
+
+        let report = refresh_caches_with(None, &env);
+
+        assert_eq!(
+            report,
+            vec![
+                CacheRefresh::Failed {
+                    shell: Shell::Bash,
+                    path: Some(bash_cache),
+                    error: "cache path is not a regular file".to_string(),
+                },
+                CacheRefresh::NotInstalled { shell: Shell::Zsh },
+                CacheRefresh::NotInstalled { shell: Shell::Pwsh },
+                CacheRefresh::NotInstalled { shell: Shell::Nu },
+            ]
+        );
+    }
+
+    #[test]
+    fn given_no_config_when_init_names_an_unknown_shell_then_it_fails_before_creating_the_config() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let home = tmp.path();
+        let env = env_with(home);
+        let cfg_path = home.join("config.toml");
+
+        let err = handle(cfg_path.clone(), Some("fish"), true, &env)
+            .expect_err("unknown shell must be an error");
+        assert!(err.to_string().contains("unknown shell 'fish'"), "{err}");
+        assert!(!cfg_path.exists(), "config must not be created: {:?}", cfg_path);
     }
 
     #[test]

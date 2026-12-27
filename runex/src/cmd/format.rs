@@ -390,6 +390,29 @@ mod tests {
     }
 
     #[test]
+    fn format_all_skipped_headline_names_each_mix_of_reasons() {
+        let failed = |missing: &[&str]| SkipReason::ConditionFailed {
+            found_commands: vec![],
+            missing_commands: missing.iter().map(|s| s.to_string()).collect(),
+        };
+        let cases: Vec<(Vec<SkipReason>, &str)> = vec![
+            (vec![failed(&["lsd"])], "ls  [skipped: lsd not found]"),
+            (vec![failed(&[])], "ls  [skipped: condition failed]"),
+            (vec![SkipReason::SelfLoop], "ls  [no-op: key and expansion are identical]"),
+            (vec![SkipReason::NoShellEntry], "ls  [skipped: no entry for current shell]"),
+            (
+                vec![SkipReason::SelfLoop, SkipReason::NoShellEntry],
+                "ls  [skipped: self-loop or no entry for current shell]",
+            ),
+            (vec![SkipReason::BlankExpansion], "ls  [skipped: expand is blank]"),
+        ];
+        for (reasons, want) in cases {
+            let skipped: Vec<(usize, SkipReason)> = reasons.into_iter().enumerate().collect();
+            assert_eq!(format_all_skipped_headline("ls", &skipped), want);
+        }
+    }
+
+    #[test]
     fn version_line_contains_pkg_version() {
         let line = version_line();
         assert!(line.starts_with(&format!("runex {}", env!("CARGO_PKG_VERSION"))));

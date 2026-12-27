@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex remove` refuses a read-only config (mode 444) with
+  "Permission denied", as `runex add` does. It used to rewrite the file
+  and leave it writable (mode 644). On a writable config the rewritten
+  file now keeps its permission bits, so a mode-600 config stays 600.
+- `runex init <shell>` with a shell name runex does not support (e.g.
+  `runex init fish`) fails before asking about or creating the config
+  file. It used to create the config first and then fail, leaving the
+  file behind.
+- `runex init` no longer prints "Try `gst<Space>` — it should expand"
+  and a reload step when the user declined the shell-integration
+  prompt. It says integration was not installed and to run
+  `runex init <shell>` again.
+- Every `runex doctor` row that names an `[[abbr]]` rule counts rules
+  from 1, as its own message (`rule #1`) and the config reference do.
+  These rows counted from 0, so one run could call the first rule
+  `abbr[1]` in one row and `abbr[0]` in another. Scripts that match
+  `runex doctor --json` names need the new numbers:
+  - `abbr[N].empty_key` → `abbr[N+1].empty_key`
+  - `abbr[N].self_loop` → `abbr[N+1].self_loop`
+  - `abbr[N].blank_expand` → `abbr[N+1].blank_expand`
+  - `strict.unreachable.abbr[N]` → `strict.unreachable.abbr[N+1]`
+  - `strict.unknown_field.abbr[N].<field>` →
+    `strict.unknown_field.abbr[N+1].<field>`
+
+  `config_validation.abbr[N].<field>` already counted from 1 and is
+  unchanged.
 - `runex which <key>` prints `<key>  [skipped: expand is blank]` when
   the only matching rule's expansion is empty once `{}` is removed.
   It printed `<key>: no rule found`, as if no rule matched.
