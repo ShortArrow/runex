@@ -9,9 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `runex doctor --strict` names an unknown field in the first
-  `[[abbr]]` rule `strict.unknown_field.abbr[1].<field>`, as its own
-  message and the config reference do. It counted rules from 0.
+- Every `runex doctor` row that names an `[[abbr]]` rule counts rules
+  from 1, as its own message (`rule #1`) and the config reference do.
+  These rows counted from 0, so one run could call the first rule
+  `abbr[1]` in one row and `abbr[0]` in another. Scripts that match
+  `runex doctor --json` names need the new numbers:
+  - `abbr[N].empty_key` → `abbr[N+1].empty_key`
+  - `abbr[N].self_loop` → `abbr[N+1].self_loop`
+  - `abbr[N].blank_expand` → `abbr[N+1].blank_expand`
+  - `strict.unreachable.abbr[N]` → `strict.unreachable.abbr[N+1]`
+  - `strict.unknown_field.abbr[N].<field>` →
+    `strict.unknown_field.abbr[N+1].<field>`
+
+  `config_validation.abbr[N].<field>` already counted from 1 and is
+  unchanged.
 - `runex which <key>` prints `<key>  [skipped: expand is blank]` when
   the only matching rule's expansion is empty once `{}` is removed.
   It printed `<key>: no rule found`, as if no rule matched.

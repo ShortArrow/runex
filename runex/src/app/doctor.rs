@@ -158,7 +158,7 @@ fn check_abbr_quality(config: &Config) -> Vec<Check> {
     for (i, abbr) in config.abbr.iter().enumerate() {
         if abbr.key.is_empty() {
             checks.push(Check {
-                name: format!("abbr[{i}].empty_key"),
+                name: format!("abbr[{n}].empty_key", n = i + 1),
                 status: CheckStatus::Warn,
                 detail: format!("rule #{n} has an empty key — it will never match", n = i + 1),
                 detail_verbose: None,
@@ -167,7 +167,7 @@ fn check_abbr_quality(config: &Config) -> Vec<Check> {
         let self_loop = abbr.expand.all_values().iter().any(|&v| rewrites_token_to_itself(abbr, v));
         if self_loop {
             checks.push(Check {
-                name: format!("abbr[{i}].self_loop"),
+                name: format!("abbr[{n}].self_loop", n = i + 1),
                 status: CheckStatus::Warn,
                 detail: format!(
                     "rule #{n} key == expand ('{key}') — this rule is always skipped",
@@ -180,7 +180,7 @@ fn check_abbr_quality(config: &Config) -> Vec<Check> {
         let blank = abbr.expand.all_values().iter().any(|&v| blankness(abbr, v) == Blankness::Always);
         if blank {
             checks.push(Check {
-                name: format!("abbr[{i}].blank_expand"),
+                name: format!("abbr[{n}].blank_expand", n = i + 1),
                 status: CheckStatus::Warn,
                 detail: format!(
                     "rule #{n} ('{key}') has an expand that is blank once {{}} is removed — that expand never fires",
@@ -573,7 +573,7 @@ pub(crate) fn check_unreachable_duplicates(config: &Config) -> Vec<Check> {
         if let Some(&first_rule) = unconditional_keys.get(&identity) {
             // A previous unconditional rule already matches this key.
             checks.push(Check {
-                name: format!("strict.unreachable.abbr[{}]", i),
+                name: format!("strict.unreachable.abbr[{}]", i + 1),
                 status: CheckStatus::Warn,
                 detail: format!(
                     "rule #{} ('{}') is unreachable — rule #{} has the same key with no condition and always matches first",
@@ -863,6 +863,69 @@ mod tests {
             result.checks.iter().any(|c| c.name.contains("self_loop") && c.status == CheckStatus::Warn),
             "must warn on self-loop: {:?}", result.checks
         );
+    }
+
+    fn quality_row_names(cfg: &Config) -> Vec<String> {
+        check_abbr_quality(cfg).into_iter().map(|c| c.name).collect()
+    }
+
+    #[test]
+    fn empty_key_row_numbers_the_first_rule_as_one() {
+        let names = quality_row_names(&test_config(vec![abbr("", "git commit -m")]));
+        assert!(names.contains(&"abbr[1].empty_key".to_string()), "rows: {names:?}");
+    }
+
+    #[test]
+    fn self_loop_row_numbers_the_first_rule_as_one() {
+        let names = quality_row_names(&test_config(vec![abbr("ls", "ls")]));
+        assert!(names.contains(&"abbr[1].self_loop".to_string()), "rows: {names:?}");
+    }
+
+    #[test]
+    fn blank_expand_row_numbers_the_first_rule_as_one() {
+        let names = quality_row_names(&test_config(vec![abbr("e", "{}")]));
+        assert!(names.contains(&"abbr[1].blank_expand".to_string()), "rows: {names:?}");
+    }
+
+    #[test]
+    fn unreachable_row_numbers_the_second_rule_as_two() {
+        let cfg = test_config(vec![abbr("gcm", "git commit -m"), abbr("gcm", "git checkout main")]);
+        let names: Vec<String> = check_unreachable_duplicates(&cfg).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, vec!["strict.unreachable.abbr[2]".to_string()]);
+    }
+
+    /// Walks every row doctor can emit for a rule and requires each one
+    /// to count rules from 1, so a new row written with a 0-based index
+    /// fails here.
+    #[test]
+    fn every_rule_indexed_row_counts_rules_from_one() {
+        let mut names: Vec<String> = Vec::new();
+        for cfg in [
+            test_config(vec![abbr("", "git commit -m")]),
+            test_config(vec![abbr("ls", "ls")]),
+            test_config(vec![abbr("e", "{}")]),
+            test_config(vec![abbr("gcm", "git commit -m"), abbr("gcm", "git checkout main")]),
+        ] {
+            names.extend(quality_row_names(&cfg));
+            names.extend(check_unreachable_duplicates(&cfg).into_iter().map(|c| c.name));
+        }
+        let source = "version = 1\n[[abbr]]\nkey = \"\"\nexpad = \"x\"\nexpand = \"x\"\nwhen_command_exists = [\"bad&inject\"]\n";
+        names.extend(check_unknown_fields(source).into_iter().map(|c| c.name));
+        names.extend(check_rejected_rules(source).into_iter().map(|c| c.name));
+
+        for kind in [
+            "abbr[1].empty_key",
+            "abbr[1].self_loop",
+            "abbr[1].blank_expand",
+            "strict.unreachable.abbr[2]",
+            "strict.unknown_field.abbr[1].expad",
+            "config_validation.abbr[1].key",
+            "config_validation.abbr[1].when_command_exists[1]",
+        ] {
+            assert!(names.iter().any(|n| n == kind), "walk must reach {kind}: {names:?}");
+        }
+        let zero_based: Vec<&String> = names.iter().filter(|n| n.contains("[0]")).collect();
+        assert!(zero_based.is_empty(), "rows must count from 1: {zero_based:?}");
     }
 
     fn glob(key: &str, exp: &str) -> Abbr {
