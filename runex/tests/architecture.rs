@@ -427,3 +427,156 @@ fn every_module_belongs_to_a_layer() {
         strays.join("\n  ")
     );
 }
+
+/// Rows of `docs/behaviour-table.md` that no test pins yet. The list
+/// only shrinks: a row that gains a test must leave it, and a row that
+/// loses its test must be added here on purpose.
+const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &[
+    "E-08",
+    "E-11",
+    "E-14",
+    "E-18",
+    "E-22",
+    "E-24",
+    "E-31",
+    "E-32",
+    "E-34",
+    "E-35",
+    "E-41",
+    "E-43",
+    "E-44",
+    "E-45",
+    "M-04",
+    "M-08",
+    "M-09",
+    "M-10",
+    "M-13",
+    "M-14",
+    "M-17",
+    "M-18",
+    "M-20",
+    "M-30",
+    "D-03",
+    "D-04",
+    "D-05",
+    "D-07",
+    "D-09",
+    "D-10",
+    "D-12",
+    "D-13",
+    "D-14",
+    "D-15",
+    "D-16",
+    "D-24",
+    "D-31",
+    "D-32",
+    "D-33",
+    "D-34",
+];
+
+/// The `ID` and `Pinned by` cells of every row of
+/// `docs/behaviour-table.md`. A `\|` inside a cell is part of the cell.
+fn behaviour_table_rows() -> Vec<(String, String)> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("docs")
+        .join("behaviour-table.md");
+    let content = fs::read_to_string(&path).unwrap();
+    content
+        .lines()
+        .filter_map(|line| {
+            let cells: Vec<String> = line
+                .replace("\\|", "\u{0}")
+                .split('|')
+                .map(|cell| cell.trim().replace('\u{0}', "|"))
+                .collect();
+            // A row splits into "", ID, Given, When, Then, Source, Pinned by, Today, "".
+            let id = cells.get(1)?;
+            let is_row = id.len() > 2
+                && matches!(&id[..2], "E-" | "M-" | "D-")
+                && id[2..].chars().all(|c| c.is_ascii_digit());
+            (is_row && cells.len() == 9).then(|| (id.clone(), cells[6].clone()))
+        })
+        .collect()
+}
+
+/// The test names in a `Pinned by` cell: every identifier written
+/// after `::`, so `tests/cli_integration.rs::a, ::b` names `a` and `b`.
+fn pinned_test_names(cell: &str) -> Vec<String> {
+    cell.split("::")
+        .skip(1)
+        .map(|rest| {
+            rest.chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '*')
+                .collect()
+        })
+        .collect()
+}
+
+/// Every `fn` name declared under `runex/src` and `runex/tests`.
+fn declared_fn_names() -> std::collections::HashSet<String> {
+    let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut names = std::collections::HashSet::new();
+    for dir in ["src", "tests"] {
+        for (_, content) in collect_rs_files(&crate_root.join(dir)) {
+            for piece in content.split("fn ").skip(1) {
+                let name: String = piece
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                if !name.is_empty() {
+                    names.insert(name);
+                }
+            }
+        }
+    }
+    names
+}
+
+/// Every test a row of `docs/behaviour-table.md` names in `Pinned by`
+/// exists as a `fn`, so the table cannot claim a pin that was renamed
+/// or never written.
+#[test]
+fn behaviour_table_names_only_tests_that_exist() {
+    let declared = declared_fn_names();
+    let mut missing = Vec::new();
+    for (id, cell) in behaviour_table_rows() {
+        for name in pinned_test_names(&cell) {
+            if !declared.contains(&name) {
+                missing.push(format!("{id}: {name}"));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "docs/behaviour-table.md names tests that do not exist:\n  {}",
+        missing.join("\n  ")
+    );
+}
+
+/// A row with no test in `Pinned by` is listed in
+/// `BEHAVIOUR_TABLE_UNPINNED`, and a listed row has no test, so the
+/// list is exactly the rows still to pin.
+#[test]
+fn behaviour_table_unpinned_rows_are_exactly_the_allowlist() {
+    let rows = behaviour_table_rows();
+    assert!(rows.len() > 100, "parsed only {} rows", rows.len());
+    let unpinned: Vec<String> = rows
+        .iter()
+        .filter(|(_, cell)| pinned_test_names(cell).is_empty())
+        .map(|(id, _)| id.clone())
+        .collect();
+    let not_listed: Vec<&String> = unpinned
+        .iter()
+        .filter(|id| !BEHAVIOUR_TABLE_UNPINNED.contains(&id.as_str()))
+        .collect();
+    let now_pinned: Vec<&&str> = BEHAVIOUR_TABLE_UNPINNED
+        .iter()
+        .filter(|id| !unpinned.iter().any(|u| u == *id))
+        .collect();
+    assert!(
+        not_listed.is_empty() && now_pinned.is_empty(),
+        "rows with no test that are missing from BEHAVIOUR_TABLE_UNPINNED: {not_listed:?}\n\
+         rows in BEHAVIOUR_TABLE_UNPINNED that are pinned or gone: {now_pinned:?}"
+    );
+}
