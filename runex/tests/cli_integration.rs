@@ -1381,6 +1381,32 @@ fn init_clink_refuses_symlink_at_install_path() {
     );
 }
 
+/// The refusal itself, not only its effect on the target: `rename`
+/// replaces a symlink without following it, so the target above stays
+/// intact even when nothing refuses. The link must survive and the
+/// command must fail.
+#[test]
+#[cfg(unix)]
+fn init_clink_leaves_a_symlink_at_install_path_in_place_and_fails() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.toml");
+    let target = dir.path().join("sensitive.txt");
+    std::fs::write(&target, b"secret").unwrap();
+    let lua_link = dir.path().join("runex.lua");
+    symlink(&target, &lua_link).unwrap();
+
+    let out = init_cmd_in_dir(dir.path())
+        .env("RUNEX_CLINK_LUA_PATH", lua_link.to_str().unwrap())
+        .args(["--config", config_path.to_str().unwrap(), "init", "clink", "--yes"])
+        .output()
+        .unwrap();
+
+    assert!(!out.status.success(), "init clink must fail on a symlink: {out:?}");
+    let meta = std::fs::symlink_metadata(&lua_link).unwrap();
+    assert!(meta.file_type().is_symlink(), "the symlink at the install path was replaced");
+}
+
 /// `runex init clink` writes the clink lua integration to the path
 /// chosen by `RUNEX_CLINK_LUA_PATH`. That env override is the supported
 /// way to redirect the install for testing or for users with a
