@@ -483,6 +483,38 @@ mod tests {
     }
 
     #[test]
+    fn refresh_caches_with_reports_a_directory_at_the_cache_path() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let cache_root = tmp.path().join("cache");
+        let owned: HashMap<String, String> = HashMap::from([
+            ("HOME".to_string(), tmp.path().to_string_lossy().into_owned()),
+            ("XDG_CACHE_HOME".to_string(), cache_root.to_string_lossy().into_owned()),
+        ]);
+        let env = EnvHomeDir::new(move |n| owned.get(n).cloned());
+        let bash_cache = crate::infra::integration_cache::cache_path(Shell::Bash, &env)
+            .unwrap()
+            .unwrap();
+        assert!(bash_cache.starts_with(&cache_root), "cache must stay in the tempdir");
+        std::fs::create_dir_all(&bash_cache).unwrap();
+
+        let report = refresh_caches_with(None, &env);
+
+        assert_eq!(
+            report,
+            vec![
+                CacheRefresh::Failed {
+                    shell: Shell::Bash,
+                    path: Some(bash_cache),
+                    error: "cache path is not a regular file".to_string(),
+                },
+                CacheRefresh::NotInstalled { shell: Shell::Zsh },
+                CacheRefresh::NotInstalled { shell: Shell::Pwsh },
+                CacheRefresh::NotInstalled { shell: Shell::Nu },
+            ]
+        );
+    }
+
+    #[test]
     fn handle_writes_bashrc_under_env_home_dir() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let home = tmp.path();
