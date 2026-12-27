@@ -432,22 +432,6 @@ fn every_module_belongs_to_a_layer() {
 /// only shrinks: a row that gains a test must leave it, and a row that
 /// loses its test must be added here on purpose.
 const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &[
-    "E-08",
-    "E-11",
-    "E-14",
-    "E-18",
-    "E-22",
-    "E-24",
-    "E-31",
-    "E-32",
-    "E-34",
-    "E-35",
-    "E-41",
-    "E-43",
-    "E-44",
-    "E-45",
-    "M-18",
-    "M-30",
 ];
 
 /// The `ID` and `Pinned by` cells of every row of

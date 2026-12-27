@@ -425,6 +425,25 @@ mod tests {
         assert_eq!(mode, 0o600, "mode must survive remove, got {mode:o}");
     }
 
+    /// Given a half-written temp file left by a crashed rewrite, when
+    /// `remove` runs, then the config is rewritten whole and the temp
+    /// file is gone.
+    #[test]
+    fn given_a_temp_file_left_by_a_crash_when_remove_runs_then_the_config_is_rewritten_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, TWO_RULES).unwrap();
+        let tmp = dir.path().join(".config.toml.runex.tmp");
+        std::fs::write(&tmp, "version = 1\n[[abbr]]\nkey = \"ha").unwrap();
+
+        remove_abbr_block(&path, "ghqm").expect("remove");
+
+        let left = std::fs::read_to_string(&path).unwrap();
+        assert!(!left.contains("ghqm"), "{left}");
+        assert!(left.starts_with("version = 1"), "{left}");
+        assert!(!tmp.exists(), "the temp file must not stay behind");
+    }
+
     /// Given a mode-444 config, when `remove` runs, then it refuses and
     /// the mode stays 444.
     #[cfg(unix)]

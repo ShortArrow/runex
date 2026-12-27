@@ -2864,3 +2864,146 @@ fn given_any_state_when_help_runs_then_every_public_subcommand_is_listed_and_hid
         assert!(!help.lines().any(|l| l.trim_start().starts_with(hidden)), "{hidden} shown:\n{help}");
     }
 }
+
+// ─── behaviour-table rows: expand, hook, timings ──────────────────────────────
+
+/// Write `content` as `config.toml` in a fresh home and return both.
+fn home_with_config(content: &str) -> (TempDir, std::path::PathBuf) {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, content).unwrap();
+    (home, config)
+}
+
+#[test]
+fn given_two_unconditional_rules_for_one_key_when_expand_runs_then_the_first_wins() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"dup\"\nexpand = \"first\"\n[[abbr]]\nkey = \"dup\"\nexpand = \"second\"\n",
+    );
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "dup"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "first");
+}
+
+#[test]
+fn given_any_config_when_expand_names_an_unknown_shell_then_it_lists_the_supported_ones() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (_, stderr, ok) =
+        run_in_home(home.path(), &config, &["expand", "--token", "gst", "--shell", "fish"]);
+    assert!(!ok);
+    assert!(
+        stderr.contains("unknown shell 'fish'") && stderr.contains("bash, zsh, pwsh, clink, nu"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn given_an_empty_per_shell_condition_when_expand_runs_for_that_shell_then_the_rule_expands() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"rmf\"\nexpand = \"Remove-Item\"\nwhen_command_exists = { pwsh = [] }\n",
+    );
+    let (stdout, _, ok) =
+        run_in_home(home.path(), &config, &["expand", "--token", "rmf", "--shell", "pwsh"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "Remove-Item");
+}
+
+#[test]
+fn given_a_cursor_placeholder_when_expand_prints_plain_text_then_it_ends_with_unit_separator_and_cursor() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"gcam\"\nexpand = \"git commit -am '{}'\"\n");
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "gcam"]);
+    assert!(ok);
+    assert_eq!(stdout, "git commit -am ''\u{1f}16");
+}
+
+#[test]
+fn given_a_config_with_no_rules_when_expand_list_and_which_run_then_nothing_matches() {
+    let (home, config) = home_with_config("version = 1\n");
+    let (expanded, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "ls"]);
+    assert!(ok);
+    assert_eq!(expanded.trim(), "ls");
+    let (listed, _, ok) = run_in_home(home.path(), &config, &["list"]);
+    assert!(ok);
+    assert_eq!(listed.trim(), "");
+    let (which, _, _) = run_in_home(home.path(), &config, &["which", "ls"]);
+    assert!(which.contains("no rule"), "which: {which}");
+}
+
+/// `runex hook --shell bash` on `line` with the cursor at `cursor`.
+fn bash_hook(home: &Path, config: &Path, line: &str, cursor: usize, extra: &[&str]) -> (String, bool) {
+    let mut args = vec!["hook", "--shell", "bash", "--line", line, "--cursor"];
+    let cursor = cursor.to_string();
+    args.push(&cursor);
+    args.extend_from_slice(extra);
+    let (stdout, _, ok) = run_in_home(home, config, &args);
+    (stdout, ok)
+}
+
+#[test]
+fn given_a_missing_config_when_hook_runs_then_it_silently_inserts_a_space() {
+    let home = tempfile::tempdir().unwrap();
+    let (stdout, ok) = bash_hook(home.path(), &home.path().join("missing.toml"), "ls", 2, &[]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='ls '; READLINE_POINT=3");
+}
+
+#[test]
+fn given_a_paste_in_flight_when_hook_runs_then_it_inserts_a_space_without_expanding() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"ls\"\nexpand = \"ls --color=auto\"\n");
+    let (stdout, ok) = bash_hook(home.path(), &config, "ls", 2, &["--paste-pending"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='ls '; READLINE_POINT=3");
+}
+
+#[test]
+fn given_any_config_when_hook_names_an_unknown_shell_then_it_fails() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (_, _, ok) = run_in_home(
+        home.path(),
+        &config,
+        &["hook", "--shell", "fish", "--line", "gst", "--cursor", "3"],
+    );
+    assert!(!ok);
+}
+
+#[test]
+fn given_a_buffer_ending_in_a_space_when_hook_runs_then_it_inserts_another_space() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"dup\"\nexpand = \"first\"\n");
+    let (stdout, ok) = bash_hook(home.path(), &config, "dup ", 4, &[]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='dup  '; READLINE_POINT=5");
+}
+
+#[test]
+fn given_a_rule_edited_by_hand_when_the_next_hook_runs_then_the_edit_applies() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (before, _) = bash_hook(home.path(), &config, "gst", 3, &[]);
+    assert!(before.contains("git status"), "{before}");
+
+    std::fs::write(&config, "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n").unwrap();
+    let (after, _) = bash_hook(home.path(), &config, "gst", 3, &[]);
+
+    assert!(after.contains("git stash"), "{after}");
+}
+
+#[test]
+fn given_two_keys_when_timings_runs_without_a_key_then_one_expand_row_per_key() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n[[abbr]]\nkey = \"lsx\"\nexpand = \"ls -x\"\n",
+    );
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["timings", "--shell", "bash"]);
+    assert!(ok);
+    let expand_rows = stdout.lines().filter(|l| l.trim_start().starts_with("expand ")).count();
+    assert_eq!(expand_rows, 2, "{stdout}");
+}
+
+#[test]
+fn given_a_missing_config_when_timings_runs_then_it_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let (_, _, ok) =
+        run_in_home(home.path(), &home.path().join("missing.toml"), &["timings", "--shell", "bash"]);
+    assert!(!ok);
+}
