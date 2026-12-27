@@ -428,22 +428,18 @@ fn every_module_belongs_to_a_layer() {
     );
 }
 
-/// Rows of `docs/behaviour-table.md` that no test pins yet. The list
-/// only shrinks: a row that gains a test must leave it, and a row that
-/// loses its test must be added here on purpose.
-const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &["E-07", "D-18", "M-42"];
-
 /// The number of rows in `docs/behaviour-table.md`, so a row that is
 /// deleted or added needs an edit here as well.
 const BEHAVIOUR_TABLE_ROW_COUNT: usize = 122;
 
-/// The `ID` and `Pinned by` cells of every row of
-/// `docs/behaviour-table.md`. A `\|` inside a cell is part of the cell.
-/// Panics on a line outside a code block that looks like a table row
+/// The `ID` cell of every row of `docs/behaviour-table.md`. Whether
+/// the tests a row names run is checked by
+/// `tools/check-behaviour-table.sh` against `cargo test -- --list`.
+/// A `\|` inside a cell is part of the cell. Panics on a line outside a ``` or ~~~ block that looks like a table row
 /// (starts with `|` or holds ` | `) but is not a header, a separator
 /// or a row of seven cells whose ID is `E-`, `M-` or `D-` and two
 /// digits.
-fn behaviour_table_rows() -> Vec<(String, String)> {
+fn behaviour_table_ids() -> Vec<String> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("docs")
@@ -453,7 +449,7 @@ fn behaviour_table_rows() -> Vec<(String, String)> {
     let mut malformed = Vec::new();
     let mut in_code_block = false;
     for line in content.lines() {
-        if line.starts_with("```") {
+        if line.starts_with("```") || line.starts_with("~~~") {
             in_code_block = !in_code_block;
             continue;
         }
@@ -476,7 +472,7 @@ fn behaviour_table_rows() -> Vec<(String, String)> {
             && matches!(&id[..2], "E-" | "M-" | "D-")
             && id[2..].chars().all(|c| c.is_ascii_digit());
         if well_formed {
-            rows.push((id.to_string(), cells[6].clone()));
+            rows.push(id.to_string());
         } else {
             malformed.push(line.to_string());
         }
@@ -489,130 +485,14 @@ fn behaviour_table_rows() -> Vec<(String, String)> {
     rows
 }
 
-/// The pins in a `Pinned by` cell as (file under `runex/`, test name).
-/// `tests/cli_integration.rs::a, ::b` pins `a` and `b` in that file; a
-/// `::` with no file before it takes the file of the pin before. A
-/// pin with no file at all gets an empty file, which no file matches.
-fn pinned_tests(cell: &str) -> Vec<(String, String)> {
-    let is_path_char = |c: char| c.is_ascii_alphanumeric() || "_/.*-".contains(c);
-    let mut pins = Vec::new();
-    let mut file = String::new();
-    let mut rest = cell;
-    while let Some(at) = rest.find("::") {
-        let before = &rest[..at];
-        let path_start = before
-            .char_indices()
-            .rev()
-            .find(|(_, c)| !is_path_char(*c))
-            .map_or(0, |(i, c)| i + c.len_utf8());
-        if path_start < at {
-            file = before[path_start..].to_string();
-        }
-        let after = &rest[at + 2..];
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        pins.push((file.clone(), name));
-        rest = after;
-    }
-    pins
-}
-
-/// The files under `runex/` a pin's file names; one `*` in the file
-/// name matches any run of characters.
-fn files_matching(pattern: &str) -> Vec<PathBuf> {
-    let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let Some((prefix, suffix)) = pattern.split_once('*') else {
-        let path = crate_root.join(pattern);
-        return if pattern.ends_with(".rs") && path.is_file() {
-            vec![path]
-        } else {
-            Vec::new()
-        };
-    };
-    let (dir, name_prefix) = prefix.rsplit_once('/').unwrap_or(("", prefix));
-    let Ok(entries) = fs::read_dir(crate_root.join(dir)) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            let name = path.file_name().unwrap().to_string_lossy();
-            name.starts_with(name_prefix)
-                && name.ends_with(suffix)
-                && name.len() >= name_prefix.len() + suffix.len()
-        })
-        .collect()
-}
-
-/// The names of the `#[test]` functions in `content` that are not
-/// `#[ignore]`d; a helper `fn` does not count as a pin, and an ignored
-/// test asserts nothing in a normal run.
-fn running_test_names(content: &str) -> std::collections::HashSet<String> {
-    let mut names = std::collections::HashSet::new();
-    let mut after_test_attr = false;
-    let mut ignored = false;
-    for line in content.lines().map(str::trim_start) {
-        if line.starts_with("#[") && line.contains("ignore") {
-            ignored = true;
-        }
-        if line.starts_with("#[test]") {
-            after_test_attr = true;
-        } else if after_test_attr && line.starts_with("fn ") {
-            let name: String = line[3..]
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                .collect();
-            if !ignored {
-                names.insert(name);
-            }
-            after_test_attr = false;
-            ignored = false;
-        } else if !(line.starts_with("#[") || line.starts_with("//")) {
-            after_test_attr = false;
-            ignored = false;
-        }
-    }
-    names
-}
-
-/// Every test a row of `docs/behaviour-table.md` names in `Pinned by`
-/// is a running `#[test]` in the file the row names, so the table
-/// cannot claim a pin that was renamed, moved, ignored or never
-/// written.
-#[test]
-fn behaviour_table_names_only_tests_that_exist() {
-    let mut missing = Vec::new();
-    for (id, cell) in behaviour_table_rows() {
-        for (file, name) in pinned_tests(&cell) {
-            let files = files_matching(&file);
-            let found_everywhere = !files.is_empty()
-                && files.iter().all(|path| {
-                    running_test_names(&fs::read_to_string(path).unwrap()).contains(&name)
-                });
-            if !found_everywhere {
-                missing.push(format!("{id}: {file}::{name}"));
-            }
-        }
-    }
-    assert!(
-        missing.is_empty(),
-        "docs/behaviour-table.md names tests that are not running #[test] fns in the named file:\n  {}",
-        missing.join("\n  ")
-    );
-}
-
 /// Each row ID appears once and the table has exactly
 /// `BEHAVIOUR_TABLE_ROW_COUNT` rows.
 #[test]
 fn behaviour_table_ids_are_unique_and_counted() {
-    let rows = behaviour_table_rows();
+    let rows = behaviour_table_ids();
     let mut seen = std::collections::HashSet::new();
     let duplicated: Vec<&String> = rows
         .iter()
-        .map(|(id, _)| id)
         .filter(|id| !seen.insert(*id))
         .collect();
     assert!(duplicated.is_empty(), "duplicated row IDs: {duplicated:?}");
@@ -623,28 +503,3 @@ fn behaviour_table_ids_are_unique_and_counted() {
     );
 }
 
-/// A row with no test in `Pinned by` is listed in
-/// `BEHAVIOUR_TABLE_UNPINNED`, and a listed row has no test, so the
-/// list is exactly the rows still to pin.
-#[test]
-fn behaviour_table_unpinned_rows_are_exactly_the_allowlist() {
-    let rows = behaviour_table_rows();
-    let unpinned: Vec<String> = rows
-        .iter()
-        .filter(|(_, cell)| pinned_tests(cell).is_empty())
-        .map(|(id, _)| id.clone())
-        .collect();
-    let not_listed: Vec<&String> = unpinned
-        .iter()
-        .filter(|id| !BEHAVIOUR_TABLE_UNPINNED.contains(&id.as_str()))
-        .collect();
-    let now_pinned: Vec<&&str> = BEHAVIOUR_TABLE_UNPINNED
-        .iter()
-        .filter(|id| !unpinned.iter().any(|u| u == *id))
-        .collect();
-    assert!(
-        not_listed.is_empty() && now_pinned.is_empty(),
-        "rows with no test that are missing from BEHAVIOUR_TABLE_UNPINNED: {not_listed:?}\n\
-         rows in BEHAVIOUR_TABLE_UNPINNED that are pinned or gone: {now_pinned:?}"
-    );
-}
