@@ -65,18 +65,18 @@ pub(crate) fn format_skip_reason(i: usize, reason: &SkipReason, why: bool) -> St
     }
 }
 
-/// Collect all missing commands from `ConditionFailed` skip reasons, deduplicated.
+/// Collect all missing commands from `ConditionFailed` skip reasons in
+/// rule order, keeping the first occurrence of each.
 pub(crate) fn collect_all_missing_commands(skipped: &[(usize, SkipReason)]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
     skipped
         .iter()
         .flat_map(|(_, r)| match r {
-            SkipReason::ConditionFailed { missing_commands, .. } => {
-                missing_commands.iter().map(|c| sanitize_for_display(c)).collect::<Vec<_>>()
-            }
-            _ => vec![],
+            SkipReason::ConditionFailed { missing_commands, .. } => missing_commands.as_slice(),
+            _ => &[],
         })
-        .collect::<std::collections::HashSet<_>>()
-        .into_iter()
+        .map(|c| sanitize_for_display(c))
+        .filter(|c| seen.insert(c.clone()))
         .collect()
 }
 
@@ -109,6 +109,11 @@ pub(crate) fn format_all_skipped_headline(
         (false, true, false) => format!("{token}  [no-op: key and expansion are identical]"),
         (false, false, true) => format!("{token}  [skipped: no entry for current shell]"),
         (false, true, true) => format!("{token}  [skipped: self-loop or no entry for current shell]"),
+        (false, false, false)
+            if skipped.iter().any(|(_, r)| matches!(r, SkipReason::BlankExpansion)) =>
+        {
+            format!("{token}  [skipped: expand is blank]")
+        }
         (false, false, false) => format!("{token}: no rule found"),
     }
 }
@@ -359,6 +364,32 @@ mod tests {
     }
 
     #[test]
+    fn collect_all_missing_commands_keeps_config_order_and_drops_repeats() {
+        let failed = |missing: &[&str]| SkipReason::ConditionFailed {
+            found_commands: vec![],
+            missing_commands: missing.iter().map(|s| s.to_string()).collect(),
+        };
+        let skipped = vec![
+            (0, failed(&["k", "j", "i", "h", "g"])),
+            (1, SkipReason::SelfLoop),
+            (2, failed(&["j", "f", "e", "d", "c", "b", "a"])),
+        ];
+        assert_eq!(
+            collect_all_missing_commands(&skipped),
+            vec!["k", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a"]
+        );
+    }
+
+    #[test]
+    fn format_all_skipped_headline_says_a_blank_expansion_skipped_the_rule() {
+        let skipped = vec![(0, SkipReason::BlankExpansion)];
+        assert_eq!(
+            format_all_skipped_headline("zq", &skipped),
+            "zq  [skipped: expand is blank]"
+        );
+    }
+
+    #[test]
     fn format_all_skipped_headline_names_each_mix_of_reasons() {
         let failed = |missing: &[&str]| SkipReason::ConditionFailed {
             found_commands: vec![],
@@ -373,6 +404,7 @@ mod tests {
                 vec![SkipReason::SelfLoop, SkipReason::NoShellEntry],
                 "ls  [skipped: self-loop or no entry for current shell]",
             ),
+            (vec![SkipReason::BlankExpansion], "ls  [skipped: expand is blank]"),
         ];
         for (reasons, want) in cases {
             let skipped: Vec<(usize, SkipReason)> = reasons.into_iter().enumerate().collect();
