@@ -125,7 +125,10 @@ awk -v os="$os" -v allowfile="$work/allow" '
     return 0
   }
   FILENAME == allowfile {
-    if (NF >= 2) allow[$1, $2] = 1
+    if (NF == 0) next
+    if (NF < 3 || $2 !~ /^(all|unix|windows)$/) { print "NOT_RUN_HERE: want `ID platform reason`: " $0; bad++; next }
+    allow[$1, $2] = 1
+    allowed_id[$1] = 1
     next
   }
   FILENAME ~ /sources$/ { sources[$1] = 1; next }
@@ -178,9 +181,11 @@ awk -v os="$os" -v allowfile="$work/allow" '
       bad++
     }
     rows++
+    seen[id] = 1
     next
   }
   END {
+    for (a in allowed_id) if (!(a in seen)) { print "NOT_RUN_HERE names " a ", which is not a row"; bad++ }
     if (bad) { print bad " problem(s) in docs/behaviour-table.md on " os; exit 1 }
     print rows " rows of docs/behaviour-table.md pinned by tests that run on " os
   }
