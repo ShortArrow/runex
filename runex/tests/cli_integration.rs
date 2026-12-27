@@ -2561,12 +2561,14 @@ fn given_a_key_already_present_when_add_runs_again_then_the_rule_is_appended_and
     let config = home.path().join("config.toml");
     std::fs::write(&config, ONE_RULE).unwrap();
 
-    let (stdout, _, ok) = run_in_home(home.path(), &config, &["add", "gst", "git stash"]);
-    assert!(ok);
-    assert!(stdout.contains("Added: gst -> git stash"), "stdout: {stdout}");
+    for _ in 0..2 {
+        let (stdout, _, ok) = run_in_home(home.path(), &config, &["add", "gst", "git stash"]);
+        assert!(ok);
+        assert!(stdout.contains("Added: gst -> git stash"), "stdout: {stdout}");
+    }
 
     let content = std::fs::read_to_string(&config).unwrap();
-    assert_eq!(content.matches("key = \"gst\"").count(), 2, "content: {content}");
+    assert_eq!(content.matches("key = \"gst\"").count(), 3, "content: {content}");
     let (expanded, _, _) = run_in_home(home.path(), &config, &["expand", "--token", "gst"]);
     assert_eq!(expanded.trim(), "git status");
 }
