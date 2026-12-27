@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex which <key>` prints `<key>  [skipped: expand is blank]` when
+  the only matching rule's expansion is empty once `{}` is removed.
+  It printed `<key>: no rule found`, as if no rule matched.
 - `runex which` lists the missing `when_command_exists` commands in
   the order the config gives them. The order changed from one run to
   the next.
