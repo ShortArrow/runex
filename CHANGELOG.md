@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex which <key>` prints `<key>  [skipped: expand is blank]` when
+  the only matching rule's expansion is empty once `{}` is removed.
+  It printed `<key>: no rule found`, as if no rule matched.
 - On Windows, the reload line `runex init bash` and `runex init zsh`
   print can be pasted into the shell: `source C:/Users/me/.bashrc`.
   It was written with backslashes, which bash removes, so the file
