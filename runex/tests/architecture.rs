@@ -555,10 +555,11 @@ fn running_test_names(content: &str) -> std::collections::HashSet<String> {
     let mut after_test_attr = false;
     let mut ignored = false;
     for line in content.lines().map(str::trim_start) {
+        if line.starts_with("#[") && line.contains("ignore") {
+            ignored = true;
+        }
         if line.starts_with("#[test]") {
             after_test_attr = true;
-        } else if line.starts_with("#[ignore") {
-            ignored = true;
         } else if after_test_attr && line.starts_with("fn ") {
             let name: String = line[3..]
                 .chars()
