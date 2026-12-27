@@ -431,8 +431,7 @@ fn every_module_belongs_to_a_layer() {
 /// Rows of `docs/behaviour-table.md` that no test pins yet. The list
 /// only shrinks: a row that gains a test must leave it, and a row that
 /// loses its test must be added here on purpose.
-const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &[
-];
+const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &["E-07", "D-18", "M-42"];
 
 /// The `ID` and `Pinned by` cells of every row of
 /// `docs/behaviour-table.md`. A `\|` inside a cell is part of the cell.
@@ -455,7 +454,11 @@ fn behaviour_table_rows() -> Vec<(String, String)> {
             let is_row = id.len() > 2
                 && matches!(&id[..2], "E-" | "M-" | "D-")
                 && id[2..].chars().all(|c| c.is_ascii_digit());
-            (is_row && cells.len() == 9).then(|| (id.clone(), cells[6].clone()))
+            if !is_row {
+                return None;
+            }
+            assert_eq!(cells.len(), 9, "row {id} must have 7 cells: {line}");
+            Some((id.clone(), cells[6].clone()))
         })
         .collect()
 }
@@ -473,19 +476,26 @@ fn pinned_test_names(cell: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every `fn` name declared under `runex/src` and `runex/tests`.
+/// Every `#[test]` function name declared under `runex/src` and
+/// `runex/tests`; a helper `fn` does not count as a pin.
 fn declared_fn_names() -> std::collections::HashSet<String> {
     let crate_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut names = std::collections::HashSet::new();
     for dir in ["src", "tests"] {
         for (_, content) in collect_rs_files(&crate_root.join(dir)) {
-            for piece in content.split("fn ").skip(1) {
-                let name: String = piece
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                    .collect();
-                if !name.is_empty() {
+            let mut after_test_attr = false;
+            for line in content.lines().map(str::trim_start) {
+                if line.starts_with("#[test]") {
+                    after_test_attr = true;
+                } else if after_test_attr && line.starts_with("fn ") {
+                    let name: String = line[3..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
                     names.insert(name);
+                    after_test_attr = false;
+                } else if !(line.starts_with("#[") || line.starts_with("//")) {
+                    after_test_attr = false;
                 }
             }
         }

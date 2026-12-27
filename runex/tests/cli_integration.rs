@@ -2815,6 +2815,8 @@ fn given_runex_config_missing_and_config_valid_when_doctor_runs_then_config_wins
         .env("USERPROFILE", home.path())
         .env("XDG_CONFIG_HOME", home.path().join(".config"))
         .env("XDG_CACHE_HOME", home.path().join(".cache"))
+        .env("APPDATA", home.path().join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.path().join("AppData").join("Local"))
         .env("RUNEX_CONFIG", &missing)
         .arg("--config")
         .arg(&config)
