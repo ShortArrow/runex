@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Permission denied", as `runex add` does. It used to rewrite the file
   and leave it writable (mode 644). On a writable config the rewritten
   file now keeps its permission bits, so a mode-600 config stays 600.
+- `runex init <shell>` with a shell name runex does not support (e.g.
+  `runex init fish`) fails before asking about or creating the config
+  file. It used to create the config first and then fail, leaving the
+  file behind.
 - `runex init` no longer prints "Try `gst<Space>` — it should expand"
   and a reload step when the user declined the shell-integration
   prompt. It says integration was not installed and to run
