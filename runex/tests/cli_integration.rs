@@ -2742,15 +2742,25 @@ fn given_an_unreadable_config_when_doctor_runs_then_config_parse_is_an_error() {
     assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "error", "{json}");
 }
 
-/// Every file under `dir` with its bytes, for a before/after comparison.
-fn snapshot_tree(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+/// One file's bytes, modification time and permission bits, so a
+/// rewrite of the same bytes or a chmod shows as a change too.
+type FileState = (Vec<u8>, std::time::SystemTime, String);
+
+/// Every file under `dir` with its state, for a before/after comparison.
+fn snapshot_tree(dir: &Path) -> Vec<(std::path::PathBuf, FileState)> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
         if path.is_dir() {
             out.extend(snapshot_tree(&path));
         } else {
-            out.push((path.clone(), std::fs::read(&path).unwrap()));
+            let meta = std::fs::metadata(&path).unwrap();
+            let state = (
+                std::fs::read(&path).unwrap(),
+                meta.modified().unwrap(),
+                format!("{:?}", meta.permissions()),
+            );
+            out.push((path.clone(), state));
         }
     }
     out.sort();
@@ -2764,13 +2774,21 @@ fn given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes() {
     std::fs::write(&config, ONE_RULE).unwrap();
     let cache = home.path().join(".cache").join("runex");
     std::fs::create_dir_all(&cache).unwrap();
-    std::fs::write(cache.join("bash.bash"), "# old cache\n").unwrap();
+    std::fs::write(cache.join("integration.bash"), "# old cache\n").unwrap();
     std::fs::write(home.path().join(".bashrc"), "# user line\n").unwrap();
     let before = snapshot_tree(home.path());
 
-    run_in_home(home.path(), &config, &["doctor", "--no-shell-aliases"]);
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["doctor", "--no-shell-aliases"]);
 
     assert_eq!(snapshot_tree(home.path()), before);
+    assert!(ok, "a WARN is not an ERROR, so doctor exits 0: {stdout}");
+    assert!(stdout.contains("config_parse: config loaded successfully"), "{stdout}");
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains("WARN") && l.contains("integration:bash:cache:")),
+        "the stale cache is reported, not rewritten: {stdout}"
+    );
 }
 
 /// Run `runex ARGS…` with no `--config`, `RUNEX_CONFIG` set to
