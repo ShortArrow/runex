@@ -2514,7 +2514,7 @@ const ONE_RULE: &str = "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git sta
 
 #[test]
 fn given_an_empty_key_or_expand_when_add_runs_then_it_fails_and_writes_nothing() {
-    for args in [["add", "", "x"], ["add", "k", ""]] {
+    for (args, names) in [(["add", "", "x"], "key is empty"), (["add", "k", ""], "expand is empty")] {
         let home = tempfile::tempdir().unwrap();
         let config = home.path().join("config.toml");
         std::fs::write(&config, ONE_RULE).unwrap();
@@ -2523,7 +2523,7 @@ fn given_an_empty_key_or_expand_when_add_runs_then_it_fails_and_writes_nothing()
         let (_, stderr, ok) = run_in_home(home.path(), &config, &args);
 
         assert!(!ok, "{args:?} must fail");
-        assert!(stderr.starts_with("error: "), "{args:?}: {stderr}");
+        assert!(stderr.starts_with("error: ") && stderr.contains(names), "{args:?}: {stderr}");
         assert_eq!(snapshot_tree(home.path()), before, "{args:?} must write nothing");
     }
 }
