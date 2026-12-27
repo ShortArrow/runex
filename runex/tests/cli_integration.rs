@@ -2425,3 +2425,61 @@ fn config_reload_rejects_invalid_config_and_leaves_caches_alone() {
     );
     assert_eq!(std::fs::read_to_string(&bash_cache).unwrap(), "stale", "caches must be untouched");
 }
+
+// ─── remove and config file permissions ──────────────────────────────────────
+
+/// Runs `runex --config <config> remove <key>` with HOME and the XDG
+/// directories inside `home`, so the cache refresh that follows a
+/// remove cannot reach the real user's files.
+#[cfg(unix)]
+fn run_remove_in(home: &Path, config: &Path, key: &str) -> (String, bool) {
+    let out = Command::new(bin())
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .arg("--config")
+        .arg(config)
+        .args(["remove", key])
+        .output()
+        .unwrap();
+    (String::from_utf8_lossy(&out.stderr).into_owned(), out.status.success())
+}
+
+#[cfg(unix)]
+const TWO_RULES: &str =
+    "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n[[abbr]]\nkey = \"gcm\"\nexpand = \"git commit -m\"\n";
+
+#[cfg(unix)]
+#[test]
+fn given_a_read_only_config_when_remove_runs_then_it_fails_and_leaves_file_and_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, TWO_RULES).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+    let (stderr, ok) = run_remove_in(home.path(), &config, "gst");
+
+    assert!(!ok, "remove must fail on a read-only config");
+    assert!(stderr.contains("Permission denied"), "stderr: {stderr}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), TWO_RULES);
+    let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o444, "mode changed to {mode:o}");
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_mode_600_config_when_remove_runs_then_the_rewritten_file_stays_600() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, TWO_RULES).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let (stderr, ok) = run_remove_in(home.path(), &config, "gst");
+
+    assert!(ok, "remove must succeed: {stderr}");
+    assert!(!std::fs::read_to_string(&config).unwrap().contains("gst"));
+    let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "mode changed to {mode:o}");
+}
