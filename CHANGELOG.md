@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex which` lists the missing `when_command_exists` commands in
+  the order the config gives them. The order changed from one run to
+  the next.
 - On Windows, the reload line `runex init bash` and `runex init zsh`
   print can be pasted into the shell: `source C:/Users/me/.bashrc`.
   It was written with backslashes, which bash removes, so the file
