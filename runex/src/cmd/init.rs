@@ -65,17 +65,38 @@ pub(crate) fn handle(
         })
     };
 
-    let rc_path_for_next_steps = match shell {
-        Shell::Clink => {
-            install_clink_lua(yes, &config_path, env)?;
-            None
-        }
+    let integration = match shell {
+        Shell::Clink => install_clink_lua(yes, &config_path, env)?,
         _ => install_rcfile_integration(shell, &config_path, yes, env)?,
     };
 
     println!();
-    println!("{}", runex_init::next_steps_message(shell, rc_path_for_next_steps.as_deref()));
+    match integration {
+        Integration::Installed(rc_path) => {
+            println!("{}", runex_init::next_steps_message(shell, rc_path.as_deref()))
+        }
+        Integration::Declined => println!("{}", runex_init::declined_integration_message(shell)),
+    }
     Ok(CmdOutcome::Ok)
+}
+
+/// What the integration step left behind, for the closing blurb.
+enum Integration {
+    /// Installed, refreshed or already present; carries the rcfile path
+    /// for the reload hint (`None` when there is no rcfile).
+    Installed(Option<PathBuf>),
+    /// The user answered no to the only prompt that would install it.
+    Declined,
+}
+
+/// Outcome of a declined rcfile prompt: a declined refresh leaves the
+/// integration that the rcfile already sources in place.
+fn declined_rcfile_prompt(marker_present: bool, rc_path: PathBuf) -> Integration {
+    if marker_present {
+        Integration::Installed(Some(rc_path))
+    } else {
+        Integration::Declined
+    }
 }
 
 /// Shell integration installer for bash/zsh/pwsh/nu.
@@ -103,14 +124,14 @@ fn install_rcfile_integration(
     config_path: &Path,
     yes: bool,
     env: &dyn HomeDirResolver,
-) -> Result<Option<PathBuf>, Box<dyn std::error::Error>> {
+) -> Result<Integration, Box<dyn std::error::Error>> {
     let Some(rc_path) = crate::infra::env::rc_file_for(shell, env) else {
         println!(
             "Shell integration for {:?} must be added manually. \
              Run `runex export {:?}` for the script.",
             shell, shell
         );
-        return Ok(None);
+        return Ok(Integration::Installed(None));
     };
 
     // Resolve the cache file location for this shell. clink lands
@@ -146,7 +167,7 @@ fn install_rcfile_integration(
     };
     if !(yes || prompt_confirm(&msg)) {
         println!("Skipped shell integration.");
-        return Ok(Some(rc_path));
+        return Ok(declined_rcfile_prompt(marker_present, rc_path));
     }
 
     // Write the cache file (idempotent: atomic replace, regenerates
@@ -195,7 +216,7 @@ fn install_rcfile_integration(
         );
     }
 
-    Ok(Some(rc_path))
+    Ok(Integration::Installed(Some(rc_path)))
 }
 
 /// Write the clink lua integration to the resolved install path.
@@ -210,7 +231,11 @@ fn install_rcfile_integration(
 /// keybind / abbr config (clink's lua bakes a `RUNEX_BIN` reference,
 /// not abbreviation tables, so the dependency is light — but still
 /// correct to thread through).
-fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -> CmdResult {
+fn install_clink_lua(
+    yes: bool,
+    config_path: &Path,
+    env: &dyn HomeDirResolver,
+) -> Result<Integration, Box<dyn std::error::Error>> {
     use crate::infra::integration_check::{check_clink_lua_freshness, IntegrationCheck};
 
     // Compute the canonical export content for *this* runex binary.
@@ -233,7 +258,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
     match probe {
         IntegrationCheck::Ok { detail, .. } => {
             println!("clink integration already up-to-date ({detail}).");
-            return Ok(CmdOutcome::Ok);
+            return Ok(Integration::Installed(None));
         }
         IntegrationCheck::Outdated { path, .. } => {
             let msg = format!(
@@ -242,7 +267,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
             );
             if !(yes || prompt_confirm(&msg)) {
                 println!("Skipped clink integration update.");
-                return Ok(CmdOutcome::Ok);
+                return Ok(Integration::Installed(None));
             }
         }
         IntegrationCheck::Skipped { .. } | IntegrationCheck::Missing { .. } => {
@@ -253,7 +278,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
             );
             if !(yes || prompt_confirm(&msg)) {
                 println!("Skipped clink integration.");
-                return Ok(CmdOutcome::Ok);
+                return Ok(Integration::Declined);
             }
         }
     }
@@ -263,7 +288,7 @@ fn install_clink_lua(yes: bool, config_path: &Path, env: &dyn HomeDirResolver) -
         "Wrote clink integration to {}",
         sanitize_for_display(&install_path.display().to_string())
     );
-    Ok(CmdOutcome::Ok)
+    Ok(Integration::Installed(None))
 }
 
 /// Write `contents` to `install_path` with two safety properties the
@@ -473,6 +498,17 @@ mod tests {
     use super::*;
     use crate::infra::env::EnvHomeDir;
     use std::collections::HashMap;
+
+    #[test]
+    fn given_integration_already_sourced_when_refresh_is_declined_then_it_counts_as_installed() {
+        let rc = PathBuf::from("rc");
+        assert!(matches!(
+            declined_rcfile_prompt(true, rc.clone()),
+            Integration::Installed(Some(p)) if p == rc
+        ));
+        assert!(matches!(declined_rcfile_prompt(false, rc), Integration::Declined));
+    }
+
 
     fn env_with(home: &std::path::Path) -> EnvHomeDir<impl Fn(&str) -> Option<String> + Send + Sync> {
         let owned: HashMap<String, String> = HashMap::from([(

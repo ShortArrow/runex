@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex init` no longer prints "Try `gst<Space>` — it should expand"
+  and a reload step when the user declined the shell-integration
+  prompt. It says integration was not installed and to run
+  `runex init <shell>` again.
 - Every `runex doctor` row that names an `[[abbr]]` rule counts rules
   from 1, as its own message (`rule #1`) and the config reference do.
   These rows counted from 0, so one run could call the first rule
