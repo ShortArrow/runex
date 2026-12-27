@@ -102,7 +102,7 @@ else
   printf '%s\n' "$NOT_RUN_HERE" >"$work/allow"
 fi
 
-awk -v os="$os" -v allowfile="$work/allow" '
+awk -v os="$os" -v label="${BT_TABLE:-docs/behaviour-table.md}" -v allowfile="$work/allow" '
   function glob_to_re(g,   re) {
     re = g
     gsub(/\./, "\\.", re)
@@ -207,7 +207,7 @@ awk -v os="$os" -v allowfile="$work/allow" '
   }
   END {
     for (a in allowed_id) if (!(a in seen)) { print "NOT_RUN_HERE names " a ", which is not a row"; bad++ }
-    if (bad) { print bad " problem(s) in docs/behaviour-table.md on " os; exit 1 }
-    print rows " rows of docs/behaviour-table.md pinned by tests that run on " os
+    if (bad) { print bad " problem(s) in " label " on " os; exit 1 }
+    print rows " rows of " label " pinned by tests that run on " os
   }
 ' "$work/allow" "$work/sources" "$work/running" "$table"
