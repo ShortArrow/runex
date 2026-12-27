@@ -17,13 +17,24 @@
 #
 # Usage: tools/check-behaviour-table.sh   (from anywhere in the repo)
 # Extra arguments go to `cargo test` before `--`.
+#
+# For tools/check-behaviour-table.test.sh, these environment variables
+# replace inputs; unset, the defaults above apply:
+#   BT_TABLE          the table (default docs/behaviour-table.md)
+#   BT_LIST_ALL       saved output of `--list`; with BT_LIST_IGNORED,
+#   BT_LIST_IGNORED   saved output of `--ignored --list`; cargo is not run
+#   BT_OS             unix or windows (default: from uname)
+#   BT_NOT_RUN_HERE   a file replacing the NOT_RUN_HERE list
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-case "$(uname -s)" in
+case "${BT_OS:+bt-$BT_OS}${BT_OS:-$(uname -s)}" in
+  bt-unix*) os=unix ;;
+  bt-windows*) os=windows ;;
+  bt-*) echo "BT_OS must be unix or windows" >&2; exit 2 ;;
   Linux | Darwin) os=unix ;;
   MINGW* | MSYS* | CYGWIN*) os=windows ;;
   *) echo "unknown platform: $(uname -s)" >&2; exit 2 ;;
@@ -51,9 +62,15 @@ M-35 windows an unreadable directory needs unix modes
 D-14 windows an unreadable file needs unix modes
 '
 
-cd "$root"
-cargo test --locked --color never "$@" -- --list --format terse >"$work/all" 2>&1
-cargo test --locked --color never "$@" -- --list --format terse --ignored >"$work/ignored" 2>&1
+table="${BT_TABLE:-$root/docs/behaviour-table.md}"
+if [ -n "${BT_LIST_ALL:-}" ] || [ -n "${BT_LIST_IGNORED:-}" ]; then
+  cp "${BT_LIST_ALL:?BT_LIST_ALL is needed with BT_LIST_IGNORED}" "$work/all"
+  cp "${BT_LIST_IGNORED:?BT_LIST_IGNORED is needed with BT_LIST_ALL}" "$work/ignored"
+else
+  (cd "$root" &&
+    cargo test --locked --color never "$@" -- --list --format terse >"$work/all" 2>&1 &&
+    cargo test --locked --color never "$@" -- --list --format terse --ignored >"$work/ignored" 2>&1)
+fi
 
 # One line per running test: `<source of its binary> <test path>`.
 list_tests() {
@@ -79,7 +96,11 @@ if [ ! -s "$work/running" ]; then
   exit 2
 fi
 
-printf '%s\n' "$NOT_RUN_HERE" >"$work/allow"
+if [ -n "${BT_NOT_RUN_HERE:-}" ]; then
+  cp "$BT_NOT_RUN_HERE" "$work/allow"
+else
+  printf '%s\n' "$NOT_RUN_HERE" >"$work/allow"
+fi
 
 awk -v os="$os" -v allowfile="$work/allow" '
   function glob_to_re(g,   re) {
@@ -189,4 +210,4 @@ awk -v os="$os" -v allowfile="$work/allow" '
     if (bad) { print bad " problem(s) in docs/behaviour-table.md on " os; exit 1 }
     print rows " rows of docs/behaviour-table.md pinned by tests that run on " os
   }
-' "$work/allow" "$work/sources" "$work/running" docs/behaviour-table.md
+' "$work/allow" "$work/sources" "$work/running" "$table"
