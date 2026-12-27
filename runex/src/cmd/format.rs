@@ -65,18 +65,18 @@ pub(crate) fn format_skip_reason(i: usize, reason: &SkipReason, why: bool) -> St
     }
 }
 
-/// Collect all missing commands from `ConditionFailed` skip reasons, deduplicated.
+/// Collect all missing commands from `ConditionFailed` skip reasons in
+/// rule order, keeping the first occurrence of each.
 pub(crate) fn collect_all_missing_commands(skipped: &[(usize, SkipReason)]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
     skipped
         .iter()
         .flat_map(|(_, r)| match r {
-            SkipReason::ConditionFailed { missing_commands, .. } => {
-                missing_commands.iter().map(|c| sanitize_for_display(c)).collect::<Vec<_>>()
-            }
-            _ => vec![],
+            SkipReason::ConditionFailed { missing_commands, .. } => missing_commands.as_slice(),
+            _ => &[],
         })
-        .collect::<std::collections::HashSet<_>>()
-        .into_iter()
+        .map(|c| sanitize_for_display(c))
+        .filter(|c| seen.insert(c.clone()))
         .collect()
 }
 
@@ -356,6 +356,23 @@ mod tests {
         let line = format_check_line(&check, false);
         assert!(line.starts_with(&format!("[{ANSI_YELLOW}WARN{ANSI_RESET}]")));
         assert!(line.contains("config_file: detail"));
+    }
+
+    #[test]
+    fn collect_all_missing_commands_keeps_config_order_and_drops_repeats() {
+        let failed = |missing: &[&str]| SkipReason::ConditionFailed {
+            found_commands: vec![],
+            missing_commands: missing.iter().map(|s| s.to_string()).collect(),
+        };
+        let skipped = vec![
+            (0, failed(&["k", "j", "i", "h", "g"])),
+            (1, SkipReason::SelfLoop),
+            (2, failed(&["j", "f", "e", "d", "c", "b", "a"])),
+        ];
+        assert_eq!(
+            collect_all_missing_commands(&skipped),
+            vec!["k", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a"]
+        );
     }
 
     #[test]
