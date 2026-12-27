@@ -2632,3 +2632,235 @@ fn given_a_hard_linked_config_when_remove_runs_then_the_other_name_keeps_the_old
     assert!(!std::fs::read_to_string(&config).unwrap().contains("\"gst\""));
     assert!(std::fs::read_to_string(&other).unwrap().contains("\"gst\""));
 }
+
+// ─── behaviour-table rows: doctor ─────────────────────────────────────────────
+
+/// Run `runex doctor --json --no-shell-aliases` on `config` inside a
+/// redirected home. Returns (parsed JSON, exit_success).
+fn doctor_json_in_home(home: &Path, config: &Path) -> (serde_json::Value, bool) {
+    let (stdout, stderr, ok) =
+        run_in_home(home, config, &["doctor", "--json", "--no-shell-aliases"]);
+    let json = serde_json::from_str(&stdout)
+        .unwrap_or_else(|e| panic!("doctor --json is not JSON ({e}): {stdout}\nstderr: {stderr}"));
+    (json, ok)
+}
+
+/// Write `content` as the config, run doctor, and assert that
+/// `config_parse` is an error and the exit is non-zero.
+fn assert_doctor_rejects_config(content: &[u8]) -> serde_json::Value {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, content).unwrap();
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+    assert!(!ok, "doctor must exit non-zero: {json}");
+    let parse = doctor_check(&json, "config_parse").expect("config_parse row");
+    assert_eq!(parse["status"], "error", "{json}");
+    json
+}
+
+#[test]
+fn given_an_empty_config_file_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"");
+}
+
+#[test]
+fn given_version_as_a_string_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"version = \"1\"\n");
+}
+
+#[test]
+fn given_no_version_line_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n");
+}
+
+#[test]
+fn given_a_rule_with_expad_and_no_expand_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"version = 1\n[[abbr]]\nkey = \"gst\"\nexpad = \"git status\"\n");
+}
+
+#[test]
+fn given_non_utf8_bytes_in_the_config_when_doctor_runs_then_config_parse_is_an_error() {
+    let json = assert_doctor_rejects_config(b"version = 1\n# \xff\xfe\n");
+    let detail = doctor_check(&json, "config_parse").unwrap()["detail"].to_string();
+    assert!(detail.contains("UTF-8"), "{detail}");
+}
+
+#[test]
+fn given_ten_thousand_and_one_rules_when_doctor_runs_then_config_parse_is_an_error() {
+    let mut content = String::from("version = 1\n");
+    for i in 0..10_001 {
+        content.push_str(&format!("[[abbr]]\nkey = \"k{i}\"\nexpand = \"e{i}\"\n"));
+    }
+    assert_doctor_rejects_config(content.as_bytes());
+}
+
+#[test]
+fn given_typos_in_table_and_field_names_when_doctor_runs_without_strict_then_the_config_loads() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "version = 1\n[[abr]]\nkey = \"x\"\nexpand = \"y\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\nexpad = \"typo\"\n",
+    )
+    .unwrap();
+
+    let (json, _) = doctor_json_in_home(home.path(), &config);
+
+    let parse = doctor_check(&json, "config_parse").expect("config_parse row");
+    assert_eq!(parse["status"], "ok", "{json}");
+    let names: Vec<&str> = json.as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+    assert!(!names.iter().any(|n| n.starts_with("strict.")), "{names:?}");
+}
+
+#[test]
+fn given_the_config_path_is_a_directory_when_doctor_runs_then_config_parse_is_an_error() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::create_dir(&config).unwrap();
+
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+
+    assert!(!ok);
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "error", "{json}");
+}
+
+#[cfg(unix)]
+#[test]
+fn given_an_unreadable_config_when_doctor_runs_then_config_parse_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&config).is_ok() {
+        return; // running as root: the mode cannot make the file unreadable
+    }
+
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+
+    assert!(!ok);
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "error", "{json}");
+}
+
+/// Every file under `dir` with its bytes, for a before/after comparison.
+fn snapshot_tree(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(snapshot_tree(&path));
+        } else {
+            out.push((path.clone(), std::fs::read(&path).unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    let cache = home.path().join(".cache").join("runex");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("bash.bash"), "# old cache\n").unwrap();
+    std::fs::write(home.path().join(".bashrc"), "# user line\n").unwrap();
+    let before = snapshot_tree(home.path());
+
+    run_in_home(home.path(), &config, &["doctor", "--no-shell-aliases"]);
+
+    assert_eq!(snapshot_tree(home.path()), before);
+}
+
+/// Run `runex ARGS…` with no `--config`, `RUNEX_CONFIG` set to
+/// `runex_config`, inside a redirected home.
+fn run_with_runex_config(home: &Path, runex_config: &Path, args: &[&str]) -> (String, bool) {
+    let out = Command::new(bin())
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("APPDATA", home.join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.join("AppData").join("Local"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env("RUNEX_CONFIG", runex_config)
+        .args(args)
+        .output()
+        .unwrap();
+    (String::from_utf8_lossy(&out.stdout).into_owned(), out.status.success())
+}
+
+#[test]
+fn given_runex_config_names_a_missing_file_when_doctor_runs_then_config_file_is_an_error() {
+    let home = tempfile::tempdir().unwrap();
+    let missing = home.path().join("missing.toml");
+
+    let (stdout, ok) =
+        run_with_runex_config(home.path(), &missing, &["doctor", "--json", "--no-shell-aliases"]);
+
+    assert!(!ok);
+    let json: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(doctor_check(&json, "config_file").unwrap()["status"], "error", "{json}");
+}
+
+#[test]
+fn given_runex_config_missing_and_config_valid_when_doctor_runs_then_config_wins() {
+    let home = tempfile::tempdir().unwrap();
+    let missing = home.path().join("missing.toml");
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    let out = Command::new(bin())
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("XDG_CONFIG_HOME", home.path().join(".config"))
+        .env("XDG_CACHE_HOME", home.path().join(".cache"))
+        .env("RUNEX_CONFIG", &missing)
+        .arg("--config")
+        .arg(&config)
+        .args(["doctor", "--json", "--no-shell-aliases"])
+        .output()
+        .unwrap();
+
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doctor_check(&json, "config_file").unwrap()["status"], "ok", "{json}");
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "ok", "{json}");
+}
+
+// ─── behaviour-table rows: command line ───────────────────────────────────────
+
+#[test]
+fn given_no_subcommand_when_runex_runs_then_usage_goes_to_stderr_with_exit_2() {
+    let out = Command::new(bin()).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Usage"));
+}
+
+#[test]
+fn given_an_unknown_subcommand_when_runex_runs_then_it_names_it_with_exit_2() {
+    let out = Command::new(bin()).arg("bogus").output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unrecognized subcommand 'bogus'"));
+}
+
+#[test]
+fn given_an_unknown_doctor_flag_when_runex_runs_then_it_names_it_with_exit_2() {
+    let out = Command::new(bin()).args(["doctor", "--bogus"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected argument '--bogus'"));
+}
+
+#[test]
+fn given_any_state_when_help_runs_then_every_public_subcommand_is_listed_and_hidden_ones_are_not() {
+    let out = Command::new(bin()).arg("--help").output().unwrap();
+    let help = String::from_utf8_lossy(&out.stdout);
+    for sub in [
+        "expand", "list", "doctor", "version", "export", "which", "timings", "add", "remove",
+        "config", "init",
+    ] {
+        assert!(help.lines().any(|l| l.trim_start().starts_with(sub)), "{sub} missing:\n{help}");
+    }
+    for hidden in ["hook", "paste-clipboard", "precache"] {
+        assert!(!help.lines().any(|l| l.trim_start().starts_with(hidden)), "{hidden} shown:\n{help}");
+    }
+}

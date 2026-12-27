@@ -448,22 +448,6 @@ const BEHAVIOUR_TABLE_UNPINNED: &[&str] = &[
     "E-45",
     "M-18",
     "M-30",
-    "D-03",
-    "D-04",
-    "D-05",
-    "D-07",
-    "D-09",
-    "D-10",
-    "D-12",
-    "D-13",
-    "D-14",
-    "D-15",
-    "D-16",
-    "D-24",
-    "D-31",
-    "D-32",
-    "D-33",
-    "D-34",
 ];
 
 /// The `ID` and `Pinned by` cells of every row of
