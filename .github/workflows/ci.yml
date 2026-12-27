@@ -32,6 +32,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --locked
+      - name: Behaviour table pins run here
+        shell: bash
+        run: tools/check-behaviour-table.sh
 
   linux-binary-portability:
     name: Linux binary (${{ matrix.target }})
@@ -117,6 +120,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --locked
+      - name: Behaviour table pins run here
+        shell: bash
+        run: tools/check-behaviour-table.sh
 
   test-windows:
     name: Test (Windows)
@@ -129,6 +135,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --locked
+      - name: Behaviour table pins run here
+        shell: bash
+        run: tools/check-behaviour-table.sh
 
   clippy:
     name: Clippy (${{ matrix.os }})
