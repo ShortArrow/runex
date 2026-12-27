@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex doctor --strict` names an unknown field in the first
+  `[[abbr]]` rule `strict.unknown_field.abbr[1].<field>`, as its own
+  message and the config reference do. It counted rules from 0.
 - `runex which <key>` prints `<key>  [skipped: expand is blank]` when
   the only matching rule's expansion is empty once `{}` is removed.
   It printed `<key>: no rule found`, as if no rule matched.

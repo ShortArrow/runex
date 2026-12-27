@@ -542,7 +542,7 @@ pub(crate) fn check_unknown_fields(config_source: &str) -> Vec<Check> {
                             None => format!("unknown field '{}' in abbr[{}]", sanitize_for_display(key), i + 1),
                         };
                         checks.push(Check {
-                            name: format!("strict.unknown_field.abbr[{}].{}", i, sanitize_for_display(key)),
+                            name: format!("strict.unknown_field.abbr[{}].{}", i + 1, sanitize_for_display(key)),
                             status: CheckStatus::Warn,
                             detail,
                             detail_verbose: None,
@@ -1329,6 +1329,19 @@ expad = "git commit -m"
             checks.iter().any(|c| c.detail.contains("expad") && c.detail.contains("did you mean 'expand'")),
             "must detect 'expad' typo: {:?}", checks
         );
+    }
+
+    #[test]
+    fn unknown_abbr_field_row_numbers_the_first_rule_as_one() {
+        let toml = r#"
+version = 1
+[[abbr]]
+key = "gcm"
+expad = "git commit -m"
+"#;
+        let checks = check_unknown_fields(toml);
+        let names: Vec<&str> = checks.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"strict.unknown_field.abbr[1].expad"), "rows: {names:?}");
     }
 
     /// `match` selects the glob pattern language (issue #19); strict mode
