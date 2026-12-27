@@ -2791,6 +2791,14 @@ fn given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes() {
             .any(|l| l.contains("WARN") && l.contains("integration:bash:cache:")),
         "the stale cache is reported, not rewritten: {stdout}"
     );
+    // Off unix doctor reads the real home's rc files, not this one.
+    #[cfg(unix)]
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains("WARN") && l.contains("integration:bash:") && !l.contains(":cache")),
+        "the .bashrc without a marker is reported, not edited: {stdout}"
+    );
 }
 
 /// Run `runex ARGS…` with no `--config`, `RUNEX_CONFIG` set to
