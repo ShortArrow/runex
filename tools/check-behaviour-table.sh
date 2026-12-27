@@ -52,8 +52,8 @@ D-14 windows an unreadable file needs unix modes
 '
 
 cd "$root"
-cargo test --locked "$@" -- --list --format terse >"$work/all" 2>&1
-cargo test --locked "$@" -- --list --format terse --ignored >"$work/ignored" 2>&1
+cargo test --locked --color never "$@" -- --list --format terse >"$work/all" 2>&1
+cargo test --locked --color never "$@" -- --list --format terse --ignored >"$work/ignored" 2>&1
 
 # One line per running test: `<source of its binary> <test path>`.
 list_tests() {
