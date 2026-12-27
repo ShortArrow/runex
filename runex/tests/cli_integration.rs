@@ -2483,3 +2483,152 @@ fn given_a_mode_600_config_when_remove_runs_then_the_rewritten_file_stays_600() 
     let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "mode changed to {mode:o}");
 }
+
+// ─── behaviour-table rows: config edits ───────────────────────────────────────
+
+/// Run `runex --config CONFIG ARGS…` with every home, config and cache
+/// directory redirected into `home`, so a cache refresh cannot reach the
+/// real profile. Returns (stdout, stderr, exit_success).
+fn run_in_home(home: &Path, config: &Path, args: &[&str]) -> (String, String, bool) {
+    let out = Command::new(bin())
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("APPDATA", home.join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.join("AppData").join("Local"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env_remove("RUNEX_CONFIG")
+        .arg("--config")
+        .arg(config)
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        out.status.success(),
+    )
+}
+
+const ONE_RULE: &str = "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n";
+
+#[test]
+fn given_an_unparsable_config_when_add_runs_then_it_fails_and_leaves_the_file() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let broken = "version = 1\n[[abbr]\nkey = \"gst\"\n";
+    std::fs::write(&config, broken).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "zz", "z"]);
+
+    assert!(!ok, "add must fail on an unparsable config");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), broken);
+}
+
+#[test]
+fn given_no_config_when_remove_runs_then_it_fails_without_creating_one() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+
+    let (_, stderr, ok) = run_in_home(home.path(), &config, &["remove", "x"]);
+
+    assert!(!ok, "remove must fail without a config");
+    assert!(stderr.starts_with("error: IO error: "), "stderr: {stderr}");
+    assert!(!config.exists(), "remove must not create the config");
+}
+
+#[test]
+fn given_a_key_present_three_times_when_remove_runs_then_every_rule_for_it_goes() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let three = format!(
+        "{ONE_RULE}[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n[[abbr]]\nkey = \"ls\"\nexpand = \"lsd\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git st\"\n"
+    );
+    std::fs::write(&config, three).unwrap();
+
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["remove", "gst"]);
+
+    assert!(ok);
+    assert!(stdout.contains("Removed 3 rule(s) for 'gst'"), "stdout: {stdout}");
+    let left = std::fs::read_to_string(&config).unwrap();
+    assert!(!left.contains("\"gst\""), "left: {left}");
+    assert!(left.contains("key = \"ls\""), "the other rule must stay: {left}");
+}
+
+#[test]
+fn given_a_key_already_present_when_add_runs_again_then_the_rule_is_appended_and_the_first_still_wins() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["add", "gst", "git stash"]);
+    assert!(ok);
+    assert!(stdout.contains("Added: gst -> git stash"), "stdout: {stdout}");
+
+    let content = std::fs::read_to_string(&config).unwrap();
+    assert_eq!(content.matches("key = \"gst\"").count(), 2, "content: {content}");
+    let (expanded, _, _) = run_in_home(home.path(), &config, &["expand", "--token", "gst"]);
+    assert_eq!(expanded.trim(), "git status");
+}
+
+#[test]
+fn given_a_config_with_an_unknown_top_level_field_when_add_runs_then_the_field_is_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, format!("mystery = 7\n{ONE_RULE}")).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "aa", "a"]);
+
+    assert!(ok);
+    let content = std::fs::read_to_string(&config).unwrap();
+    assert!(content.contains("mystery = 7"), "content: {content}");
+    assert!(content.contains("key = \"aa\""), "content: {content}");
+}
+
+#[test]
+fn given_any_config_when_add_runs_with_when_then_the_rule_carries_when_command_exists() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "ls", "lsd", "--when", "lsd"]);
+
+    assert!(ok);
+    let (stdout, _, _) = run_in_home(home.path(), &config, &["--json", "list", "ls"]);
+    let rules: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(rules[0]["when_command_exists"], serde_json::json!(["lsd"]), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_read_only_config_when_add_runs_then_it_fails_and_leaves_file_and_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+    let (_, stderr, ok) = run_in_home(home.path(), &config, &["add", "rr", "r"]);
+
+    assert!(!ok, "add must fail on a read-only config");
+    assert!(stderr.contains("Permission denied"), "stderr: {stderr}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), ONE_RULE);
+    let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o444);
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_hard_linked_config_when_remove_runs_then_the_other_name_keeps_the_old_rules() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let other = home.path().join("other.toml");
+    std::fs::write(&config, format!("{ONE_RULE}[[abbr]]\nkey = \"ls\"\nexpand = \"lsd\"\n")).unwrap();
+    std::fs::hard_link(&config, &other).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["remove", "gst"]);
+
+    assert!(ok);
+    assert!(!std::fs::read_to_string(&config).unwrap().contains("\"gst\""));
+    assert!(std::fs::read_to_string(&other).unwrap().contains("\"gst\""));
+}
