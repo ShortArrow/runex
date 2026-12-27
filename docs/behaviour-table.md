@@ -7,15 +7,7 @@ Every action a user can take, against the states that change its outcome, writte
 
 ## Cells where today's behaviour differs from Then
 
-| ID | Given / When | Then | Today |
-|---|---|---|---|
-| D-11 | an `[[abbr]]` rule with a misspelled field; `runex doctor --strict` | the row is named with the 1-based index, `strict.unknown_field.abbr[1].expad` (config-reference.md) | the row name is 0-based (`abbr[0]`) while its own detail says `abbr[1]` |
-| M-28 | no config; `runex init bash` answered with no at both prompts | nothing promised, since nothing was installed | "Next steps" still says `gst<Space>` should expand to `git status ` |
-| M-15 | a read-only config file; `runex remove KEY` | the write is refused, as `runex add` refuses it | the rule is removed and the file loses its read-only bit |
-| M-29 | no config; `runex init fish -y` | an unknown shell is rejected before anything is written | the config file is created, then the command fails |
-
-D-11 contradicts the docs. The other three are cells the docs leave open, where the user is told something untrue or a file changes against the user's setting.
-M-15 was probed with an older binary on Linux; its write path is unchanged on main.
+None. The four cells that differed when the table was written were fixed on main: D-11 by #132, M-28 by #133, M-29 by #134 and M-15 by #135.
 
 
 | ID | Given | When | Then (expected) | Source of Then | Pinned by | Today |
@@ -55,7 +47,7 @@ M-15 was probed with an older binary on Linux; its write path is unchanged on ma
 | E-33 | any | `hook --line-hex=zz` | hidden; templates always send valid hex; docs say "malformed buffer" is silent but templates cannot produce this | CR hook section | tests/cli_integration.rs::hook_rejects_malformed_line_hex | observed: `error: --line-hex contains a non-hex digit`, exit 1 (pinned as intended; not counted as differs) |
 | E-34 | empty buffer | `hook --line= --cursor 0` | inserts space | DS (empty buffer reaches runex on pwsh) | none found | matches (`READLINE_LINE=' '`) |
 | E-35 | buffer already ends with space | `hook --line="dup " --cursor 4` (repeated Space) | no expansion of an already-expanded/blank token, space inserted | unspecified | none found | observed: `'dup  '` |
-| E-36 | same rule, five shells | `hook --shell zsh/nu/clink/pwsh` | shell-specific directive per CR table | CR hook output table | tests/cli_integration.rs::hook_* per shell | matches |
+| E-36 | same rule, five shells | `hook --shell zsh/nu/clink/pwsh` | shell-specific directive per CR table | CR hook output table | tests/cli_integration.rs::hook_zsh_splits_japanese_line_at_char_boundary, ::hook_nu_returns_char_cursor_for_multibyte_line, ::hook_clink_accepts_hex_encoded_line, ::hook_pwsh_handles_emoji_surrogate_pair | matches |
 | E-37 | config with rules | `list` / `list ls` / `list nope` | all rules / only exact key / no output exit 0 | PRD §6.2, RC §13 | tests/cli_integration.rs::list_shows_all_abbrs, ::list_filter_shows_only_matching_key, ::list_filter_no_match_is_empty_success | matches |
 | E-38 | per-shell rule | `list` without `--shell` on Windows | unspecified which shell's value is shown | — | src/domain/expand.rs::list_with_shell_filters_per_shell | observed: shows `Remove-Item` (pwsh) without --shell; `rm -i` with `--shell bash` |
 | E-39 | config | `--json list ls`, `--json which ls`, `--json expand --dry-run` | valid JSON, 1-based indices | README, PRD global flags | tests/cli_integration.rs::list_filter_with_json_emits_filtered_array, ::which_json_rule_index_is_one_based, ::dry_run_json_rule_index_is_one_based | matches |
@@ -63,7 +55,7 @@ M-15 was probed with an older binary on Linux; its write path is unchanged on ma
 | E-41 | config | `timings` (no key) | all keys timed | CR "runex timings" | none (CLI) | not probed |
 | E-42 | config | `--json timings zzz` | machine-readable JSON | CR, PRD | src/cmd/format.rs::format_timings_json_structure (formatter only) | matches |
 | E-43 | missing config | `timings` | failure | — | none | matches (error, exit 1) |
-| E-44 | `[keybind.trigger]` omitted entirely | shell integration | no key bound; `runex expand --token` still works | CR `[keybind]` | not in scope of probes (export/init excluded) | not probed |
+| E-44 | `[keybind.trigger]` omitted entirely | shell integration | no key bound; `runex expand --token` still works | CR `[keybind]` | none | not probed |
 | E-45 | `[[abbr]]` edited by hand | next hook call | change applies on next key press without restart (not Git Bash) | CR hook section | none found | not probed |
 
 ## Probe evidence (selected)
@@ -109,7 +101,7 @@ No cell differs from a documented Then.
 | M-12 | config `version = 2` | `runex add a b` | rejected (only version 1) | config-reference (version field) | config::parse_config_rejects_version_2 (parse only) | exit 1 `unsupported config version 2`, file unchanged |
 | M-13 | config with unknown top-level field | `runex add a b` | unspecified (doctor --strict warns) | config-reference.md:588 | none | succeeds, unknown field kept |
 | M-14 | read-only config (mode 444, dir writable) | `runex add rr r` | unspecified | — | none | exit 1 `IO error: Permission denied (os error 13)`, file unchanged |
-| M-15 | read-only config (mode 444, dir writable) | `runex remove a` | "rewrite the config file in place"; read-only not addressed | config-reference.md:613 | none | candidate: succeeds and the file becomes `-rw-r--r--` (temp+rename replaces it); add refuses the same file (M-14). Not counted as differs: docs never mention permissions |
+| M-15 | read-only config (mode 444, dir writable) | `runex remove a` | the write is refused, as `runex add` refuses it (M-14), and the file and its mode are left alone | config-reference.md:613 | tests/cli_integration.rs::given_a_read_only_config_when_remove_runs_then_it_fails_and_leaves_file_and_mode, ::given_a_mode_600_config_when_remove_runs_then_the_rewritten_file_stays_600; src/infra/config_store.rs::remove_abbr_block_refuses_mode_444_config | matches (fixed by #135). On Windows the read-only attribute already made the write fail before #135 |
 | M-16 | config is a symlink into dotfiles | `runex add` / `runex remove` | edits through the link, link kept | config-reference.md:613 | config_store::append_abbr_block_writes_through_symlink_and_keeps_link; config_store::remove_abbr_block_writes_through_symlink_and_keeps_link | matches (remove probed: link kept) |
 | M-17 | config hard-linked | `runex remove` | unspecified (code docstring: hard link not preserved) | — | none | not probed |
 | M-18 | interrupted write of config (crash mid-write) | add/remove | unspecified for config; cache: "never leaves a half-written cache" | setup.md:98 | infra/integration_cache.rs unit tests (cache only) | not probed |
@@ -122,11 +114,11 @@ No cell differs from a documented Then.
 | M-25 | rc is a symlink | `runex init` | not followed | setup.md:95 | cli_integration::init_does_not_follow_symlink_at_rc_file; init_marker_check_does_not_follow_symlink | not probed |
 | M-26 | rc > 1 MB | `runex init` | marker check skipped, content intact | setup.md:97 | cli_integration::init_oversize_rcfile_keeps_prior_content_intact | not probed |
 | M-27 | rc parent dir missing | `runex init` | unspecified | — | cli_integration::init_creates_rc_parent_dir_if_missing | not probed |
-| M-28 | no `-y`, stdin empty/closed | `runex init bash` | each prompt defaults to No ([y/N]) | setup.md:13-15 | cli_integration::init_prompt_confirm_huge_stdin_is_treated_as_no | matches: nothing written. Note: still prints "Next steps … Try `gst<Space>` — it should expand" though nothing was installed (docs silent on the skip case) |
-| M-29 | fresh state | `runex init fish -y` | unspecified (supported list: bash zsh pwsh clink nu) | setup.md:26 | none for init (export: cli_integration::export_unknown_shell_* ) | candidate: config is created (`Created: …`) and then `error: unknown shell 'fish'`, exit 1 |
+| M-28 | no `-y`, stdin empty/closed | `runex init bash` | each prompt defaults to No ([y/N]) | setup.md:13-15 | cli_integration::init_prompt_confirm_huge_stdin_is_treated_as_no; src/app/init.rs::given_declined_integration_when_init_ends_then_it_does_not_promise_expansion | matches: nothing written, and the closing message no longer promises expansion (fixed by #133) |
+| M-29 | fresh state | `runex init fish -y` | an unknown shell is rejected before anything is written | setup.md:26 | src/cmd/init.rs::given_no_config_when_init_names_an_unknown_shell_then_it_fails_before_creating_the_config | matches: `error: unknown shell`, no config created (fixed by #134) |
 | M-30 | `$SHELL` unsupported, `PSModulePath` set | `runex init` | picks pwsh | setup.md:26 | none found | not probed (Windows-only hazard) |
 | M-31 | clink lua exists and differs | `runex init clink` | asks before overwriting | setup.md:172 | cli_integration::init_clink_writes_lua_to_resolved_path; init_clink_refuses_symlink_at_install_path | not probed |
-| M-32 | nu, `XDG_CONFIG_HOME` absolute | `runex init nu` | writes `$XDG_CONFIG_HOME/nushell/env.nu` | setup.md:66 | nu_integration::init_writes_env_nu_where_nu_loads_it; env::nu_* | not probed |
+| M-32 | nu, `XDG_CONFIG_HOME` absolute | `runex init nu` | writes `$XDG_CONFIG_HOME/nushell/env.nu` | setup.md:66 | nu_integration::init_writes_env_nu_where_nu_loads_it; src/infra/env.rs::nu_ignores_a_relative_xdg_config_home | not probed |
 | M-33 | bash cache installed, others not | `runex config reload` | one line per shell; refreshed / not installed | setup.md:81-87 | cli_integration::config_reload_regenerates_installed_caches; config::reload_refreshes_installed_caches_and_reports_missing_ones | matches |
 | M-34 | unparsable config | `runex config reload` | exit 1, caches untouched | setup.md:89 | cli_integration::config_reload_rejects_invalid_config_and_leaves_caches_alone | matches |
 | M-35 | cache dir unreadable | `runex config reload` | unspecified | — | config::reload_reports_an_unreadable_cache_dir_as_failed_and_exits_1 | not probed |
@@ -136,8 +128,8 @@ No cell differs from a documented Then.
 | M-39 | config missing | `runex config where` | prints path, fails | — | cli_integration::config_where_missing_file_prints_path_and_fails | not probed |
 | M-40 | any | `runex export bash` / `--bin runex` | same content as cache incl. header; abs path or bare name | setup.md:106,118 | cli_integration::export_omitted_bin_bakes_current_exe_absolute_path; export_explicit_bin_runex_preserves_bare_name | not probed |
 | M-41 | invalid / missing explicit config | `runex export bash` | unspecified | — | cli_integration::export_explicit_invalid_config_fails; export_explicit_missing_config_also_fails | not probed |
-| M-42 | any | `runex precache --shell bash` (hidden) | unspecified (doctor flags `[precache]` as deprecated) | config-reference doctor table | precache::* unit tests | prints `export RUNEX_CMD_CACHE_V1=…`, exit 0 |
-| M-43 | nu with paste_intercept | Ctrl+V → `paste-clipboard` (hidden) | unspecified | — | shell_export::nu_paste_binding_*; clipboard::strip_bom_* | not probed |
+| M-42 | any | `runex precache --shell bash` (hidden) | unspecified (doctor flags `[precache]` as deprecated) | config-reference doctor table | src/app/precache.rs::cache_roundtrip | prints `export RUNEX_CMD_CACHE_V1=…`, exit 0 |
+| M-43 | nu with paste_intercept | Ctrl+V → `paste-clipboard` (hidden) | unspecified | — | src/app/shell_export.rs::nu_paste_binding_invokes_runex_with_single_caret | not probed |
 
 ## Probe side effect
 
@@ -153,7 +145,7 @@ No cell differs from a documented Then.
 | D-08 | `version = 2` | `doctor` | rejected: only 1 supported | CR:20 | CLI::doctor_parse_error_unsupported_version | matches |
 | D-09 | no `version` line (older/hand-written config) | `doctor` | rejected (`version` required) | CR:20 | none | matches; message as D-05 |
 | D-10 | `[[abr]]` table + `expad` beside `expand` | `doctor` (no --strict) | loads; typos silently ignored; `config loaded successfully` | CR:12 | none (CLI) | matches |
-| D-11 | same as D-10 | `doctor --strict` | `[WARN] strict.unknown_field.abr ...` and `[WARN] strict.unknown_field.abbr[1].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)` — 1-based index | CR:588-596, CR:555 | DR::check_unknown_abbr_field (asserts detail only, not name) | **differs**: row name is `strict.unknown_field.abbr[0].expad` while its detail says `abbr[1]` |
+| D-11 | same as D-10 | `doctor --strict` | `[WARN] strict.unknown_field.abr ...` and `[WARN] strict.unknown_field.abbr[1].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)` — 1-based index | CR:588-596, CR:555 | src/app/doctor.rs::unknown_abbr_field_row_numbers_the_first_rule_as_one, ::every_rule_indexed_row_counts_rules_from_one | matches (fixed by #132) |
 | D-12 | rule with `expad` and no `expand` | `doctor` | ERROR config_parse naming the problem; CR:543 says every rejected rule listed | CR:543 | none | matches for exit/ERROR; plain mode shows only "TOML parse error at line 5, column 1", no config_rejected_rules row (docs' example covers per-field validation, missing field arguably out of scope → not counted as differs) |
 | D-13 | config path is a directory | `doctor` | unspecified | — | none | `[OK] config_file: found` then `[ERROR] config_parse: IO error: Access is denied. (os error 5)` — misleading but docs silent |
 | D-14 | unreadable file (no read permission) | `doctor` | unspecified (fails to load, exit 1 per SU:89) | SU:89 | none | not probed (no ACL changes made) |
@@ -161,13 +153,13 @@ No cell differs from a documented Then.
 | D-16 | very large config (>10,000 rules) | `doctor` | rejected at the 10,001st rule | CHANGELOG ~371 | see table A/B owners | not probed |
 | D-17 | `[precache]` section present | `doctor --strict` | WARN precache deprecation | CR:137 | DR::precache_deprecation_warns_when_section_is_present | not probed |
 | D-18 | invalid rule fields (empty key, etc.) | `doctor` | ERROR config_parse first error + WARN config_rejected_rules + one WARN per field | CR:543-553 | CLI::doctor_parse_error_key_too_long (partial) | not probed |
-| D-19 | rc file lacks marker | `doctor` | WARN `integration:<shell>: marker missing ... run runex init <shell>` | CR:568, SU:120 | CLI (doctor integration tests) | matches (nu row observed) |
-| D-20 | rc file uses pre-0.1.16 `runex export` line | `doctor` | WARN outdated, names fix | CR:568 | CLI | matches (bash/zsh rows observed) |
+| D-19 | rc file lacks marker | `doctor` | WARN `integration:<shell>: marker missing ... run runex init <shell>` | CR:568, SU:120 | src/infra/integration_check.rs::rcfile_marker_absent_returns_missing | matches (nu row observed) |
+| D-20 | rc file uses pre-0.1.16 `runex export` line | `doctor` | WARN outdated, names fix | CR:568 | src/infra/integration_check.rs::outdated_when_only_legacy_eval_present | matches (bash/zsh rows observed) |
 | D-21 | cache with older schema version | `doctor` | WARN `integration:<shell>:cache`, run `runex init` | CR:570, design.md:16 | shell_integration.rs::cache_header_pins_version_and_bin + CLI | matches ("version 2 but this runex expects version 3") |
-| D-22 | no cache | `doctor` | OK row naming `runex init <shell>` | CR:569 | CLI | matches |
-| D-23 | clink lua differs from current output | `doctor` | WARN `integration:clink: outdated` | CR:572, SU:212 | CLI | matches |
+| D-22 | no cache | `doctor` | OK row naming `runex init <shell>` | CR:569 | src/infra/integration_check.rs::skipped_when_cache_does_not_exist | matches |
+| D-23 | clink lua differs from current output | `doctor` | WARN `integration:clink: outdated` | CR:572, SU:212 | src/infra/integration_check.rs::clink_lua_drift_returns_outdated | matches |
 | D-24 | any state | `doctor` | never edits a file | SU:79, SU:204 | none explicit | not probed (no file diffing done) |
-| D-25 | shell alias equals an abbr key | `doctor` (aliases on) | WARN about collision | CHANGELOG ~92 | CLI (shell_alias tests) | not probed (spawns shells) |
+| D-25 | shell alias equals an abbr key | `doctor` (aliases on) | WARN about collision | CHANGELOG ~92 | src/app/shell_alias_conflicts.rs::collect_shell_alias_conflicts_reports_pwsh_and_bash | not probed (spawns shells) |
 | D-26 | same | `doctor --no-shell-aliases` | alias checks skipped, no shells spawned | PRD:119 | CLI::doctor_no_shell_aliases_skips_external_shells | matches (no alias rows) |
 | D-27 | valid config | `doctor --json` | JSON array of {name,status,detail} | RM:127, PRD:144 | CLI::doctor_json_is_valid_json_array, CLI::json_doctor_contract_pins_name_and_status_enum | matches |
 | D-28 | parse error | `doctor --verbose` | full multi-line error | PRD:121 | CLI::doctor_verbose_shows_multiline_parse_error | matches |
