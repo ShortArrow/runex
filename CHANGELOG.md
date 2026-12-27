@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex init` no longer prints "Try `gst<Space>` — it should expand"
+  and a reload step when the user declined the shell-integration
+  prompt. It says integration was not installed and to run
+  `runex init <shell>` again.
 - `runex which <key>` prints `<key>  [skipped: expand is blank]` when
   the only matching rule's expansion is empty once `{}` is removed.
   It printed `<key>: no rule found`, as if no rule matched.
