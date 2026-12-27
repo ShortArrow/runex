@@ -32,7 +32,7 @@ printf '     Running tests/alpha.rs (target/debug/deps/alpha-0)\nalpha_skipped: 
 sed 's|Running tests/|Running tests\\|; s|src/main.rs|src\\main.rs|' "$work/all" >"$work/all-win"
 sed 's|Running tests/|Running tests\\|' "$work/ignored" >"$work/ignored-win"
 # On unix, beta has a unix-only test too.
-sed 's|^beta_one: test$|beta_one: test\nunix_only: test|' "$work/all" >"$work/all-unix"
+awk '{ print } /^beta_one: test$/ { print "unix_only: test" }' "$work/all" >"$work/all-unix"
 
 table() { # rows as `ID|pins`
   printf '| ID | Given | When | Then | Source | Pinned by | Today |\n|---|---|---|---|---|---|---|\n'
