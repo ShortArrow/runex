@@ -3012,9 +3012,9 @@ fn given_a_rule_edited_by_hand_when_the_next_hook_runs_then_the_edit_applies() {
 }
 
 #[test]
-fn given_two_keys_when_timings_runs_without_a_key_then_one_expand_row_per_key() {
+fn given_two_keys_one_repeated_when_timings_runs_without_a_key_then_one_expand_row_per_unique_key() {
     let (home, config) = home_with_config(
-        "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n[[abbr]]\nkey = \"lsx\"\nexpand = \"ls -x\"\n",
+        "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n[[abbr]]\nkey = \"lsx\"\nexpand = \"ls -x\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n",
     );
     let (stdout, _, ok) = run_in_home(home.path(), &config, &["timings", "--shell", "bash"]);
     assert!(ok);
