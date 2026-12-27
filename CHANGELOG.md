@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex remove` refuses a read-only config (mode 444) with
+  "Permission denied", as `runex add` does. It used to rewrite the file
+  and leave it writable (mode 644). On a writable config the rewritten
+  file now keeps its permission bits, so a mode-600 config stays 600.
 - `runex init` no longer prints "Try `gst<Space>` — it should expand"
   and a reload step when the user declined the shell-integration
   prompt. It says integration was not installed and to run
