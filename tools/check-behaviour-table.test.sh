@@ -71,6 +71,7 @@ expect "[unix] pin missing from the unix list" 1 "M-01: [unix] tests/beta.rs::un
 
 table "${good_rows[@]}" 'E-03|tests/alpha.rs::only_in_a_comment' >"$work/table"
 expect "pin absent from the list" 1 "E-03: tests/alpha.rs::only_in_a_comment: not a running test here" --
+expect "a failure says which cell to edit" 1 "fix: edit the \"Pinned by\" cell of each row named above in $work/table" --
 
 table "${good_rows[@]}" 'E-03|tests/alpha.rs::alpha_skipped' >"$work/table"
 expect "pin only in the ignored list" 1 "E-03: tests/alpha.rs::alpha_skipped: not a running test here" --

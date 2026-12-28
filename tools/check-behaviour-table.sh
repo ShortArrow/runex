@@ -204,7 +204,11 @@ awk -v os="$os" -v label="${BT_TABLE:-docs/behaviour-table.md}" -v allowfile="$w
   }
   END {
     for (a in allowed_id) if (!(a in seen)) { print "NOT_RUN_HERE names " a ", which is not a row"; bad++ }
-    if (bad) { print bad " problem(s) in " label " on " os; exit 1 }
+    if (bad) {
+      print bad " problem(s) in " label " on " os
+      print "fix: edit the \"Pinned by\" cell of each row named above in " label ", or list the row in NOT_RUN_HERE in tools/check-behaviour-table.sh with a reason"
+      exit 1
+    }
     print rows " rows of " label " pinned by tests that run on " os
   }
 ' "$work/allow" "$work/sources" "$work/running" "$table"
