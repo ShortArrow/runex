@@ -280,7 +280,60 @@ mod tests {
         assert_eq!(v.for_shell(Shell::Clink), Some("cmd"));
     }
 
+    #[test]
+    fn per_shell_string_each_shell_reads_its_own_field() {
+        let v = PerShellString::ByShell {
+            default: Some("d".into()),
+            bash:    Some("b".into()),
+            zsh:     Some("z".into()),
+            pwsh:    Some("p".into()),
+            nu:      Some("n".into()),
+        };
+        assert_eq!(v.for_shell(Shell::Bash),  Some("b"));
+        assert_eq!(v.for_shell(Shell::Zsh),   Some("z"));
+        assert_eq!(v.for_shell(Shell::Pwsh),  Some("p"));
+        assert_eq!(v.for_shell(Shell::Nu),    Some("n"));
+        assert_eq!(v.for_shell(Shell::Clink), Some("d"));
+    }
+
+    #[test]
+    fn per_shell_string_all_values_lists_every_set_field() {
+        let v = PerShellString::ByShell {
+            default: Some("d".into()),
+            bash:    Some("b".into()),
+            zsh:     None,
+            pwsh:    Some("p".into()),
+            nu:      Some("n".into()),
+        };
+        assert_eq!(v.all_values(), vec!["d", "b", "p", "n"]);
+        assert_eq!(PerShellString::All("a".into()).all_values(), vec!["a"]);
+    }
+
     // ── PerShellCmds ────────────────────────────────────────────────────────
+
+    #[test]
+    fn per_shell_cmds_each_shell_reads_its_own_field() {
+        let one = |s: &str| Some(vec![s.to_string()]);
+        let v = PerShellCmds::ByShell {
+            default: one("d"), bash: one("b"), zsh: one("z"), pwsh: one("p"), nu: one("n"),
+        };
+        for (shell, want) in [
+            (Shell::Bash, "b"), (Shell::Zsh, "z"), (Shell::Pwsh, "p"),
+            (Shell::Nu, "n"), (Shell::Clink, "d"),
+        ] {
+            assert_eq!(v.for_shell(shell), Some([want.to_string()].as_slice()), "{shell:?}");
+        }
+    }
+
+    #[test]
+    fn per_shell_cmds_all_values_lists_every_set_field() {
+        let one = |s: &str| Some(vec![s.to_string()]);
+        let v = PerShellCmds::ByShell {
+            default: one("d"), bash: None, zsh: one("z"), pwsh: one("p"), nu: one("n"),
+        };
+        let got: Vec<&str> = v.all_values().iter().map(|s| s[0].as_str()).collect();
+        assert_eq!(got, vec!["d", "z", "p", "n"]);
+    }
 
     #[test]
     fn per_shell_cmds_all_always_returns_value() {
