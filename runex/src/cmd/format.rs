@@ -196,6 +196,33 @@ pub(crate) fn which_result_to_json(result: &WhichResult) -> serde_json::Value {
     }
 }
 
+/// One `rule #N skipped: ...` line per skipped rule, followed by the
+/// command lines of a failed `when_command_exists`.
+fn append_dry_run_skips(out: &mut String, skipped: &[(usize, SkipReason)]) {
+    for (i, reason) in skipped {
+        match reason {
+            SkipReason::SelfLoop => {
+                out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
+            }
+            SkipReason::ConditionFailed { found_commands, missing_commands } => {
+                out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
+                for cmd in found_commands {
+                    out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
+                }
+                for cmd in missing_commands {
+                    out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
+                }
+            }
+            SkipReason::NoShellEntry => {
+                out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
+            }
+            SkipReason::BlankExpansion => {
+                out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
+            }
+        }
+    }
+}
+
 pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String {
     let mut out = String::new();
     out.push_str(&format!("token: {}\n", sanitize_for_display(token)));
@@ -207,28 +234,7 @@ pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String
             satisfied_conditions,
             skipped,
         } => {
-            for (i, reason) in skipped {
-                match reason {
-                    SkipReason::SelfLoop => {
-                        out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
-                    }
-                    SkipReason::ConditionFailed { found_commands, missing_commands } => {
-                        out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
-                        for cmd in found_commands {
-                            out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
-                        }
-                        for cmd in missing_commands {
-                            out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
-                        }
-                    }
-                    SkipReason::NoShellEntry => {
-                        out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
-                    }
-                    SkipReason::BlankExpansion => {
-                        out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
-                    }
-                }
-            }
+            append_dry_run_skips(&mut out, skipped);
             out.push_str(&format!(
                 "matched rule #{} (key = '{}')\n",
                 rule_index + 1,
@@ -251,28 +257,7 @@ pub(crate) fn format_dry_run_result(token: &str, result: &WhichResult) -> String
             ));
         }
         WhichResult::AllSkipped { token, skipped } => {
-            for (i, reason) in skipped {
-                match reason {
-                    SkipReason::SelfLoop => {
-                        out.push_str(&format!("rule #{} skipped: self-loop\n", i + 1));
-                    }
-                    SkipReason::ConditionFailed { found_commands, missing_commands } => {
-                        out.push_str(&format!("rule #{} skipped: when_command_exists\n", i + 1));
-                        for cmd in found_commands {
-                            out.push_str(&format!("  {}: found\n", sanitize_for_display(cmd)));
-                        }
-                        for cmd in missing_commands {
-                            out.push_str(&format!("  {}: NOT FOUND\n", sanitize_for_display(cmd)));
-                        }
-                    }
-                    SkipReason::NoShellEntry => {
-                        out.push_str(&format!("rule #{} skipped: no entry for current shell\n", i + 1));
-                    }
-                    SkipReason::BlankExpansion => {
-                        out.push_str(&format!("rule #{} skipped: blank expansion\n", i + 1));
-                    }
-                }
-            }
+            append_dry_run_skips(&mut out, skipped);
             out.push_str(&format!(
                 "no rule for '{}' passed all conditions\n",
                 sanitize_for_display(token)
@@ -540,6 +525,44 @@ mod tests {
         let out = format_dry_run_result("ls", &result);
         assert!(out.contains("rule #1 skipped"), "out: {out}");
         assert!(out.contains("expanded  ->  lsd"), "out: {out}");
+    }
+
+    #[test]
+    fn format_dry_run_lists_every_skip_reason_the_same_way_in_both_outcomes() {
+        let skipped = || {
+            vec![
+                (0, SkipReason::SelfLoop),
+                (
+                    1,
+                    SkipReason::ConditionFailed {
+                        found_commands: vec!["git".into()],
+                        missing_commands: vec!["lsd".into()],
+                    },
+                ),
+                (2, SkipReason::NoShellEntry),
+                (3, SkipReason::BlankExpansion),
+            ]
+        };
+        let skip_lines = "rule #1 skipped: self-loop\n\
+                          rule #2 skipped: when_command_exists\n  git: found\n  lsd: NOT FOUND\n\
+                          rule #3 skipped: no entry for current shell\n\
+                          rule #4 skipped: blank expansion\n";
+        let expanded = WhichResult::Expanded {
+            key: "ls".into(),
+            expansion: "eza".into(),
+            rule_index: 4,
+            satisfied_conditions: vec![],
+            skipped: skipped(),
+        };
+        assert_eq!(
+            format_dry_run_result("ls", &expanded),
+            format!("token: ls\n{skip_lines}matched rule #5 (key = 'ls')\nconditions: none\nresult: expanded  ->  eza\n")
+        );
+        let all_skipped = WhichResult::AllSkipped { token: "ls".into(), skipped: skipped() };
+        assert_eq!(
+            format_dry_run_result("ls", &all_skipped),
+            format!("token: ls\n{skip_lines}no rule for 'ls' passed all conditions\nresult: pass-through\n")
+        );
     }
 
     // ── timings formatting tests ────────────────────────────────────────
