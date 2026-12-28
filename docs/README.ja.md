@@ -9,7 +9,7 @@
 
 > その一打を、術式へ昇華せよ。
 
-runex は、入力中の短いトークンを完全なコマンドへ置き換えるツールです。bash、zsh、PowerShell、cmd（Clink 経由）、Nushell に対応し、設定ファイルは 1 つだけです。
+runex は、入力中の短いトークンを完全なコマンドへ置き換えるツールです。bash、zsh、PowerShell、cmd（Clink 経由）、Nushell に対応しています。これらのシェルで 1 つの設定ファイルを共有します。
 
 ![runex demo](https://raw.githubusercontent.com/ShortArrow/runex/main/docs/vhs/demo.gif)
 
@@ -37,7 +37,7 @@ ls␣  → lsd
 ## 特徴
 
 - `config.toml` 1 つで bash、zsh、pwsh、clink、nu を設定できます。
-- 展開のトリガーキーは選べます。既定は Space です。
+- 展開のトリガーキーは選べます。`runex init` が作る設定では Space です。
 - ルールに `when_command_exists` を付けると、指定したコマンドがあるマシンでだけ展開します。`lsd` が無いマシンでは `ls` は `ls` のままです。
 - 同じ key のルールを複数書くと、上から順に評価するフォールバックチェーンになります。
 - `runex which <token> --why` で、展開された理由やされなかった理由を確認できます。
@@ -46,7 +46,7 @@ ls␣  → lsd
 
 ```bash
 cargo install runex                # 1. インストール
-runex init                         # 2. 設定を作成し、シェルに連携を追加
+runex init                         # 2. 設定を作成し、シェル連携を導入
                                    #    (rc ファイルへ書く前に確認を求める)
 exec $SHELL                        # 3. 新しいシェルで連携を読み込む
 gst<Space>                         # 4. git status に展開される
@@ -64,7 +64,7 @@ sudo apt install runex                    # Debian / Ubuntu (APT リポジトリ
 winget install ShortArrow.runex           # Windows
 ```
 
-APT リポジトリの追加手順、mise、リリースアーカイブ、対応ターゲットの一覧は [docs/install.ja.md](install.ja.md) にあります。
+APT リポジトリの追加手順、mise やリリースアーカイブを使ったインストール方法、対応ターゲットの一覧は [docs/install.ja.md](install.ja.md) にあります。
 
 ## セットアップ
 
@@ -83,7 +83,7 @@ rc ファイルの既存行は変更しません。`-y` を付けると確認を
 
 ## 設定
 
-設定ファイルの場所は `$XDG_CONFIG_HOME/runex/config.toml` です。この環境変数が無いときは、どのプラットフォームでも `~/.config/runex/config.toml` を使います。環境変数 `RUNEX_CONFIG` またはフラグ `--config <path>` で上書きできます。
+設定ファイルの場所は `$XDG_CONFIG_HOME/runex/config.toml` です。この環境変数が無いときは、どのプラットフォームでも `~/.config/runex/config.toml` を使います。環境変数 `RUNEX_CONFIG` またはフラグ `--config <path>` で、この場所を上書きできます。
 
 ```toml
 version = 1
@@ -131,7 +131,7 @@ runex config reload              config.toml を手で編集したあと、シ�
 `trigger = "space"` の設定では、コマンド位置のトークンは Space のたびに展開されます。回避方法は次のとおりです。
 
 - bash と zsh では、先頭に `\` を付ける（`\ls`）か、`command ls` と書きます。
-- PowerShell では `\ls` は別のトークンなので展開されません。組み込み alias をそのまま使いたいときは、`Get-ChildItem` のように完全なコマンド名を書きます。
+- PowerShell では `\ls` は別のトークンなので展開されません。組み込み alias が指すコマンドを使いたいときは、`Get-ChildItem` のように完全なコマンド名を書きます。
 
 展開せずにスペースだけ入れるキーも設定できます。
 
@@ -141,7 +141,7 @@ default = "space"
 
 [keybind.self_insert]
 default = "alt-space"     # bash と zsh: Alt+Space が展開せずにスペースを入れる
-pwsh    = "shift-space"   # pwsh と nu: Shift+Space を使う（区別できるのはこの 2 つだけ）
+pwsh    = "shift-space"   # pwsh と nu: Shift+Space を使う（Space と区別できるのは pwsh と nu だけ）
 nu      = "shift-space"
 ```
 
@@ -158,7 +158,7 @@ nu      = "shift-space"
 | リアルタイム展開 | No    | Yes   |
 | 条件付きルール   | No    | Yes   |
 
-alias は実行時に置換されるので、履歴には短い形が残り、定義はシェルごとに分かれます。runex は実行前に行を書き換えるので、履歴には完全なコマンドが残り、設定は 1 つで済みます。
+alias は実行時に置換されるので、履歴には短い形が残ります。展開の中身もシェルごとに違います。runex は実行前に行を書き換えるので、履歴には完全なコマンドが残ります。1 つの設定がすべてのシェルで使えます。
 
 ## ロードマップ
 
@@ -179,6 +179,6 @@ runex は [fish shell の略語機能](https://fishshell.com/docs/current/cmds/a
 
 ## ライセンス
 
-[MIT](../LICENSE) または [Apache-2.0](../LICENSE) のいずれかを選べます（デュアルライセンス）。明示的に別途合意がない限り、本プロジェクトへの貢献も同じデュアルライセンスで提供されるものとします。
+[MIT](../LICENSE) または [Apache-2.0](../LICENSE) のいずれかを選べます（デュアルライセンス）。別段の明示がない限り、あなたが本プロジェクトへの取り込みを意図して提出した貢献は、追加の条項や条件なしに、上記と同じデュアルライセンスで提供されるものとします。
 
-サードパーティのライセンスは [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) に記載しています。
+依存しているサードパーティ製ソフトウェアのライセンスは [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) に記載しています。

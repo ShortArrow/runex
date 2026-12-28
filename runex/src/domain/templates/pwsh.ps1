@@ -1,7 +1,8 @@
 # runex shell integration for PowerShell
 #
-# No-op when sourced by a non-interactive host (`pwsh -Command ...`,
-# scripts invoked from CI, etc.). PSReadLine bindings are meaningless
+# No-op when console input or output is redirected (piped scripts,
+# most CI runners). A `pwsh -Command ...` attached to a terminal is not
+# redirected and still registers the handlers. PSReadLine bindings are meaningless
 # without an interactive REPL, and the side effects of registering
 # them (state in the running PSReadLine singleton) are best avoided.
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
