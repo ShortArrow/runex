@@ -603,6 +603,30 @@ fn failed_add_prints_the_io_message_not_the_error_enums() {
     assert!(!stderr.contains("Store("), "stderr must not show the Debug form: {stderr}");
 }
 
+/// What the README says of the two commands: `add` puts the rule
+/// after the ones already there, so an unconditional rule with the
+/// same key still wins, and `remove` takes every rule with the key.
+#[test]
+fn add_appends_after_existing_rules_and_remove_takes_every_rule_of_the_key() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, "version = 1\n[[abbr]]\nkey = \"ll\"\nexpand = \"ls -la\"\n").unwrap();
+    let runex = |args: &[&str]| {
+        let out = init_cmd_in_dir(home.path()).arg("--config").arg(&config).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+
+    runex(&["add", "ll", "lsd -la"]);
+    let listed = runex(&["list", "ll", "--shell", "bash"]);
+    assert_eq!(listed.lines().collect::<Vec<_>>(), ["ll\tls -la", "ll\tlsd -la"]);
+    let picked = runex(&["which", "ll", "--shell", "bash"]);
+    assert!(picked.contains("ls -la") && !picked.contains("lsd"), "the earlier rule wins: {picked}");
+
+    assert!(runex(&["remove", "ll"]).contains("Removed 2 rule(s)"));
+    assert!(runex(&["list", "ll", "--shell", "bash"]).trim().is_empty());
+}
+
 /// A TOML parse error quotes the offending config line, so the message
 /// printed after `error: ` must not carry that line's control bytes to
 /// the terminal.

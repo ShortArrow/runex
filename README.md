@@ -107,7 +107,7 @@ expand = "git commit -am '{}'"   # {} = cursor stays here after expansion
 
 Without a `[keybind]` table no key is bound. The config seeded by `runex init` binds Space.
 
-`runex add` and `runex remove` edit the file and refresh the shell integration. After editing the file by hand, run `runex config reload` so the integration picks up the change.
+`runex add` and `runex remove` edit the file and refresh the shell integration. `add` puts the new rule at the end of the file, so an exact rule already there with the same key and no condition is tried first; `--when <cmd>...` gives the new rule a `when_command_exists` condition. `remove` deletes every `[[abbr]]` rule that has the key. After editing the file by hand, run `runex config reload` so the integration picks up the change.
 
 The field reference, evaluation order and limits are in [docs/config-reference.md](docs/config-reference.md). Scenario-based snippets are in [docs/recipes.md](docs/recipes.md).
 
@@ -118,8 +118,8 @@ The subcommands you will reach for daily:
 ```
 runex init [shell]               Create config + install shell integration (asks before each write)
 runex doctor                     Check config, command resolution and shell integration
-runex add <key> <expand>         Add a rule to the config file
-runex remove <key>               Remove a rule from the config file
+runex add <key> <expand>         Add a rule at the end of the config file
+runex remove <key>               Remove every rule with that key from the config file
 runex which <token> --why        Explain whether a token expands and why
 runex config reload              Regenerate the shell integration after editing config.toml by hand
 ```
