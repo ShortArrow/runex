@@ -37,7 +37,7 @@ The expansion happens in the line editor before the command runs, so you see and
 ## Features
 
 - One `config.toml` drives bash, zsh, pwsh, clink and nu.
-- Expansion happens on a trigger key you choose (Space by default).
+- Expansion happens on a trigger key you choose (Space in the config `runex init` writes).
 - A rule can require commands to exist (`when_command_exists`), so `ls` becomes `lsd` only on machines that have `lsd`.
 - Rules with the same key form a fallback chain, evaluated in order.
 - `runex which <token> --why` explains why a token did or did not expand.
