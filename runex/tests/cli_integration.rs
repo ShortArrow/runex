@@ -3095,3 +3095,66 @@ fn given_a_missing_config_when_timings_runs_then_it_fails() {
         run_in_home(home.path(), &home.path().join("missing.toml"), &["timings", "--shell", "bash"]);
     assert!(!ok);
 }
+
+#[test]
+fn given_only_a_self_loop_rule_when_which_why_runs_then_it_says_no_expansion_and_names_the_skip() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "version = 1\n[[abbr]]\nkey = \"loop\"\nexpand = \"loop\"\n").unwrap();
+    let (stdout, stderr, _) = run_in_home(dir.path(), &config, &["which", "loop", "--why"]);
+    assert!(stdout.contains("no-op"), "stdout: {stdout}\nstderr: {stderr}");
+    assert!(!stdout.contains("->"), "a self-loop must not be shown as an expansion: {stdout}");
+}
+
+#[test]
+fn given_rules_with_invalid_fields_when_doctor_runs_then_it_reports_the_parse_error_and_each_rejected_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "version = 1\n[[abbr]]\nkey = \"\"\nexpand = \"x\"\n[[abbr]]\nkey = \"k\"\nexpand = \"\"\n",
+    )
+    .unwrap();
+    let (stdout, stderr, _) = run_in_home(dir.path(), &config, &["doctor"]);
+    let out = format!("{stdout}{stderr}");
+    let parse = out.find("config_parse").unwrap_or_else(|| panic!("no config_parse row: {out}"));
+    let rejected = out.find("config_rejected_rules").unwrap_or_else(|| panic!("no rejected row: {out}"));
+    assert!(parse < rejected, "config_parse must come first: {out}");
+    assert!(out.contains("config_validation.abbr[1].key"), "{out}");
+    assert!(out.contains("config_validation.abbr[2].expand"), "{out}");
+}
+
+#[test]
+fn given_any_config_when_hidden_precache_runs_for_bash_then_it_prints_the_cache_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    let (stdout, stderr, ok) = run_in_home(dir.path(), &config, &["precache", "--shell", "bash"]);
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.starts_with("export RUNEX_CMD_CACHE_V1="), "stdout: {stdout}");
+}
+
+#[test]
+fn given_a_condition_command_in_a_prepended_dir_when_the_hook_runs_then_it_expands() {
+    let cfg = write_config(
+        "version = 1\n[[abbr]]\nkey = \"ls\"\nexpand = \"__runex_fake_lsd__\"\nwhen_command_exists = [\"__runex_fake_lsd__\"]\n",
+    );
+    let bins = fake_bin_dir(&["__runex_fake_lsd__"]);
+    let (stdout, stderr, ok) = run(
+        &["hook", "--shell", "bash", "--line", "ls", "--cursor", "2"],
+        Some(cfg.path()),
+        Some(bins.path()),
+    );
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.contains("__runex_fake_lsd__"), "stdout: {stdout}");
+}
+
+#[test]
+fn given_a_missing_explicit_config_when_list_or_timings_runs_then_it_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("absent.toml");
+    for cmd in ["list", "timings"] {
+        let (_, stderr, ok) = run_in_home(dir.path(), &missing, &[cmd]);
+        assert!(!ok, "{cmd} must fail on a missing --config: {stderr}");
+    }
+}

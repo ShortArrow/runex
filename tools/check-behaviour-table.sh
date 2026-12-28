@@ -43,9 +43,6 @@ esac
 # Rows allowed to have no pin that runs on a platform: `ID platform reason`,
 # platform `all`, `unix` or `windows`.
 NOT_RUN_HERE='
-E-07 all no test yet: the self-loop-only case of which --why
-D-18 all no test yet
-M-42 all no test yet
 E-25 windows the PTY harnesses run on unix only
 E-26 windows the nu integration tests run on unix only
 E-29 windows the bash integration tests run on unix only
