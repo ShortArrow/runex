@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex add` names the rule it refuses by the number it would get,
+  counted from 1: `runex add "" x` on a config with one rule says
+  `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever
+  the config held. On a missing or unloadable config, `add` now reports
+  that before checking the key, expand or `--when` values.
 - `runex remove` refuses a read-only config (mode 444) with
   "Permission denied", as `runex add` does. It used to rewrite the file
   and leave it writable (mode 644). On a writable config the rewritten
