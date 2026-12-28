@@ -2483,3 +2483,678 @@ fn given_a_mode_600_config_when_remove_runs_then_the_rewritten_file_stays_600() 
     let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "mode changed to {mode:o}");
 }
+
+// ─── behaviour-table rows: config edits ───────────────────────────────────────
+
+/// Run `runex --config CONFIG ARGS…` with every home, config and cache
+/// directory redirected into `home`, so a cache refresh cannot reach the
+/// real profile. Returns (stdout, stderr, exit_success).
+fn run_in_home(home: &Path, config: &Path, args: &[&str]) -> (String, String, bool) {
+    let out = Command::new(bin())
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("APPDATA", home.join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.join("AppData").join("Local"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env_remove("RUNEX_CONFIG")
+        .arg("--config")
+        .arg(config)
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        out.status.success(),
+    )
+}
+
+const ONE_RULE: &str = "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n";
+
+#[test]
+fn given_an_empty_key_or_expand_when_add_runs_then_it_fails_and_writes_nothing() {
+    for (args, names) in [(["add", "", "x"], "key is empty"), (["add", "k", ""], "expand is empty")] {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.toml");
+        std::fs::write(&config, ONE_RULE).unwrap();
+        let before = snapshot_tree(home.path());
+
+        let (_, stderr, ok) = run_in_home(home.path(), &config, &args);
+
+        assert!(!ok, "{args:?} must fail");
+        assert!(stderr.starts_with("error: ") && stderr.contains(names), "{args:?}: {stderr}");
+        assert_eq!(snapshot_tree(home.path()), before, "{args:?} must write nothing");
+    }
+}
+
+/// `init` with stdin closed answers No to every prompt, so it writes
+/// nothing and its closing words do not promise that expansion works.
+/// Unix only: on Windows `init bash` reaches the real profile (#37).
+#[cfg(unix)]
+#[test]
+fn given_no_yes_flag_and_a_closed_stdin_when_init_bash_runs_then_it_writes_nothing_and_promises_no_expansion() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join(".config").join("runex").join("config.toml");
+    let before = snapshot_tree(home.path());
+
+    let (stdout, stderr, ok) = run_in_home(home.path(), &config, &["init", "bash"]);
+
+    assert!(ok, "declining is not an error: {stdout}{stderr}");
+    assert_eq!(snapshot_tree(home.path()), before, "{stdout}");
+    assert!(!stdout.contains("gst<Space>") && !stdout.contains("Reload"), "{stdout}");
+    assert!(stdout.contains("`runex init bash`"), "{stdout}");
+}
+
+#[test]
+fn given_an_unparsable_config_when_add_runs_then_it_fails_and_leaves_the_file() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let broken = "version = 1\n[[abbr]\nkey = \"gst\"\n";
+    std::fs::write(&config, broken).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "zz", "z"]);
+
+    assert!(!ok, "add must fail on an unparsable config");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), broken);
+}
+
+#[test]
+fn given_no_config_when_remove_runs_then_it_fails_without_creating_one() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+
+    let (_, stderr, ok) = run_in_home(home.path(), &config, &["remove", "x"]);
+
+    assert!(!ok, "remove must fail without a config");
+    assert!(stderr.starts_with("error: IO error: "), "stderr: {stderr}");
+    assert!(!config.exists(), "remove must not create the config");
+}
+
+#[test]
+fn given_a_key_present_three_times_when_remove_runs_then_every_rule_for_it_goes() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let three = format!(
+        "{ONE_RULE}[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n[[abbr]]\nkey = \"ls\"\nexpand = \"lsd\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git st\"\n"
+    );
+    std::fs::write(&config, three).unwrap();
+
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["remove", "gst"]);
+
+    assert!(ok);
+    assert!(stdout.contains("Removed 3 rule(s) for 'gst'"), "stdout: {stdout}");
+    let left = std::fs::read_to_string(&config).unwrap();
+    assert!(!left.contains("\"gst\""), "left: {left}");
+    assert!(left.contains("key = \"ls\""), "the other rule must stay: {left}");
+}
+
+#[test]
+fn given_a_key_already_present_when_add_runs_again_then_the_rule_is_appended_and_the_first_still_wins() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    for _ in 0..2 {
+        let (stdout, _, ok) = run_in_home(home.path(), &config, &["add", "gst", "git stash"]);
+        assert!(ok);
+        assert!(stdout.contains("Added: gst -> git stash"), "stdout: {stdout}");
+    }
+
+    let content = std::fs::read_to_string(&config).unwrap();
+    assert_eq!(content.matches("key = \"gst\"").count(), 3, "content: {content}");
+    let (expanded, _, _) = run_in_home(home.path(), &config, &["expand", "--token", "gst"]);
+    assert_eq!(expanded.trim(), "git status");
+}
+
+#[test]
+fn given_a_config_with_an_unknown_top_level_field_when_add_runs_then_the_field_is_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, format!("mystery = 7\n{ONE_RULE}")).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "aa", "a"]);
+
+    assert!(ok);
+    let content = std::fs::read_to_string(&config).unwrap();
+    assert!(content.contains("mystery = 7"), "content: {content}");
+    assert!(content.contains("key = \"aa\""), "content: {content}");
+}
+
+#[test]
+fn given_any_config_when_add_runs_with_when_then_the_rule_carries_when_command_exists() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["add", "ls", "lsd", "--when", "lsd"]);
+
+    assert!(ok);
+    let (stdout, _, _) = run_in_home(home.path(), &config, &["--json", "list", "ls"]);
+    let rules: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(rules[0]["when_command_exists"], serde_json::json!(["lsd"]), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_read_only_config_when_add_runs_then_it_fails_and_leaves_file_and_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+    let (_, stderr, ok) = run_in_home(home.path(), &config, &["add", "rr", "r"]);
+
+    assert!(!ok, "add must fail on a read-only config");
+    assert!(stderr.contains("Permission denied"), "stderr: {stderr}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), ONE_RULE);
+    let mode = std::fs::metadata(&config).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o444);
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_hard_linked_config_when_remove_runs_then_the_other_name_keeps_the_old_rules() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    let other = home.path().join("other.toml");
+    std::fs::write(&config, format!("{ONE_RULE}[[abbr]]\nkey = \"ls\"\nexpand = \"lsd\"\n")).unwrap();
+    std::fs::hard_link(&config, &other).unwrap();
+
+    let (_, _, ok) = run_in_home(home.path(), &config, &["remove", "gst"]);
+
+    assert!(ok);
+    assert!(!std::fs::read_to_string(&config).unwrap().contains("\"gst\""));
+    assert!(std::fs::read_to_string(&other).unwrap().contains("\"gst\""));
+}
+
+// ─── behaviour-table rows: doctor ─────────────────────────────────────────────
+
+/// Run `runex doctor --json --no-shell-aliases` on `config` inside a
+/// redirected home. Returns (parsed JSON, exit_success).
+fn doctor_json_in_home(home: &Path, config: &Path) -> (serde_json::Value, bool) {
+    let (stdout, stderr, ok) =
+        run_in_home(home, config, &["doctor", "--json", "--no-shell-aliases"]);
+    let json = serde_json::from_str(&stdout)
+        .unwrap_or_else(|e| panic!("doctor --json is not JSON ({e}): {stdout}\nstderr: {stderr}"));
+    (json, ok)
+}
+
+/// Write `content` as the config, run doctor, and assert that
+/// `config_parse` is an error and the exit is non-zero.
+fn assert_doctor_rejects_config(content: &[u8]) -> serde_json::Value {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, content).unwrap();
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+    assert!(!ok, "doctor must exit non-zero: {json}");
+    let parse = doctor_check(&json, "config_parse").expect("config_parse row");
+    assert_eq!(parse["status"], "error", "{json}");
+    json
+}
+
+#[test]
+fn given_an_empty_config_file_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"");
+}
+
+#[test]
+fn given_version_as_a_string_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"version = \"1\"\n");
+}
+
+#[test]
+fn given_no_version_line_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n");
+}
+
+#[test]
+fn given_a_rule_with_expad_and_no_expand_when_doctor_runs_then_config_parse_is_an_error() {
+    assert_doctor_rejects_config(b"version = 1\n[[abbr]]\nkey = \"gst\"\nexpad = \"git status\"\n");
+}
+
+#[test]
+fn given_non_utf8_bytes_in_the_config_when_doctor_runs_then_config_parse_is_an_error() {
+    let json = assert_doctor_rejects_config(b"version = 1\n# \xff\xfe\n");
+    let detail = doctor_check(&json, "config_parse").unwrap()["detail"].to_string();
+    assert!(detail.contains("UTF-8"), "{detail}");
+}
+
+#[test]
+fn given_ten_thousand_and_one_rules_when_doctor_runs_then_config_parse_is_an_error() {
+    let mut content = String::from("version = 1\n");
+    for i in 0..10_001 {
+        content.push_str(&format!("[[abbr]]\nkey = \"k{i}\"\nexpand = \"e{i}\"\n"));
+    }
+    assert_doctor_rejects_config(content.as_bytes());
+}
+
+#[test]
+fn given_typos_in_table_and_field_names_when_doctor_runs_without_strict_then_the_config_loads() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "version = 1\n[[abr]]\nkey = \"x\"\nexpand = \"y\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\nexpad = \"typo\"\n",
+    )
+    .unwrap();
+
+    let (json, _) = doctor_json_in_home(home.path(), &config);
+
+    let parse = doctor_check(&json, "config_parse").expect("config_parse row");
+    assert_eq!(parse["status"], "ok", "{json}");
+    let names: Vec<&str> = json.as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+    assert!(!names.iter().any(|n| n.starts_with("strict.")), "{names:?}");
+}
+
+#[test]
+fn given_the_config_path_is_a_directory_when_doctor_runs_then_config_parse_is_an_error() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::create_dir(&config).unwrap();
+
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+
+    assert!(!ok);
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "error", "{json}");
+}
+
+#[cfg(unix)]
+#[test]
+fn given_an_unreadable_config_when_doctor_runs_then_config_parse_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&config).is_ok() {
+        return; // running as root: the mode cannot make the file unreadable
+    }
+
+    let (json, ok) = doctor_json_in_home(home.path(), &config);
+
+    assert!(!ok);
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "error", "{json}");
+}
+
+/// One file's bytes, modification time and permission bits, so a
+/// rewrite of the same bytes or a chmod shows as a change too.
+type FileState = (Vec<u8>, std::time::SystemTime, String);
+
+/// Every file under `dir` with its state, for a before/after comparison.
+fn snapshot_tree(dir: &Path) -> Vec<(std::path::PathBuf, FileState)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(snapshot_tree(&path));
+        } else {
+            let meta = std::fs::metadata(&path).unwrap();
+            let state = (
+                std::fs::read(&path).unwrap(),
+                meta.modified().unwrap(),
+                format!("{:?}", meta.permissions()),
+            );
+            out.push((path.clone(), state));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn given_a_cache_of_an_older_schema_when_doctor_runs_then_it_warns_to_rerun_init() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let cache = home.path().join(".cache").join("runex");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(
+        cache.join("integration.bash"),
+        "# runex-integration-version: 2\n# runex-bin: runex\n# Generated by `runex init <shell>`; do not edit.\n",
+    )
+    .unwrap();
+
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["doctor", "--no-shell-aliases"]);
+
+    assert!(ok, "a WARN is not an ERROR: {stdout}");
+    let row = stdout
+        .lines()
+        .find(|l| l.contains("integration:bash:cache:"))
+        .unwrap_or_else(|| panic!("no cache row: {stdout}"));
+    assert!(row.contains("WARN"), "{row}");
+    assert!(row.contains("is version 2 but this runex expects version"), "{row}");
+    assert!(row.contains("re-run `runex init bash`"), "{row}");
+}
+
+#[test]
+fn given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    let cache = home.path().join(".cache").join("runex");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("integration.bash"), "# old cache\n").unwrap();
+    std::fs::write(home.path().join(".bashrc"), "# user line\n").unwrap();
+    let before = snapshot_tree(home.path());
+
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["doctor", "--no-shell-aliases"]);
+
+    assert_eq!(snapshot_tree(home.path()), before);
+    assert!(ok, "a WARN is not an ERROR, so doctor exits 0: {stdout}");
+    assert!(stdout.contains("config_parse: config loaded successfully"), "{stdout}");
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains("WARN") && l.contains("integration:bash:cache:")),
+        "the stale cache is reported, not rewritten: {stdout}"
+    );
+    // Off unix doctor reads the real home's rc files, not this one.
+    #[cfg(unix)]
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains("WARN") && l.contains("integration:bash:") && !l.contains(":cache")),
+        "the .bashrc without a marker is reported, not edited: {stdout}"
+    );
+}
+
+/// Run `runex ARGS…` with no `--config`, `RUNEX_CONFIG` set to
+/// `runex_config`, inside a redirected home.
+fn run_with_runex_config(home: &Path, runex_config: &Path, args: &[&str]) -> (String, bool) {
+    let out = Command::new(bin())
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("APPDATA", home.join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.join("AppData").join("Local"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env("RUNEX_CONFIG", runex_config)
+        .args(args)
+        .output()
+        .unwrap();
+    (String::from_utf8_lossy(&out.stdout).into_owned(), out.status.success())
+}
+
+#[test]
+fn given_runex_config_names_a_missing_file_when_doctor_runs_then_config_file_is_an_error() {
+    let home = tempfile::tempdir().unwrap();
+    let missing = home.path().join("missing.toml");
+
+    let (stdout, ok) =
+        run_with_runex_config(home.path(), &missing, &["doctor", "--json", "--no-shell-aliases"]);
+
+    assert!(!ok);
+    let json: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(doctor_check(&json, "config_file").unwrap()["status"], "error", "{json}");
+}
+
+#[test]
+fn given_runex_config_missing_and_config_valid_when_doctor_runs_then_config_wins() {
+    let home = tempfile::tempdir().unwrap();
+    let missing = home.path().join("missing.toml");
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+
+    let out = Command::new(bin())
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("XDG_CONFIG_HOME", home.path().join(".config"))
+        .env("XDG_CACHE_HOME", home.path().join(".cache"))
+        .env("APPDATA", home.path().join("AppData").join("Roaming"))
+        .env("LOCALAPPDATA", home.path().join("AppData").join("Local"))
+        .env("RUNEX_CONFIG", &missing)
+        .arg("--config")
+        .arg(&config)
+        .args(["doctor", "--json", "--no-shell-aliases"])
+        .output()
+        .unwrap();
+
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doctor_check(&json, "config_file").unwrap()["status"], "ok", "{json}");
+    assert_eq!(doctor_check(&json, "config_parse").unwrap()["status"], "ok", "{json}");
+}
+
+// ─── behaviour-table rows: command line ───────────────────────────────────────
+
+#[test]
+fn given_no_subcommand_when_runex_runs_then_usage_goes_to_stderr_with_exit_2() {
+    let out = Command::new(bin()).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Usage"));
+}
+
+#[test]
+fn given_an_unknown_subcommand_when_runex_runs_then_it_names_it_with_exit_2() {
+    let out = Command::new(bin()).arg("bogus").output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unrecognized subcommand 'bogus'"));
+}
+
+#[test]
+fn given_an_unknown_doctor_flag_when_runex_runs_then_it_names_it_with_exit_2() {
+    let out = Command::new(bin()).args(["doctor", "--bogus"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected argument '--bogus'"));
+}
+
+#[test]
+fn given_any_state_when_help_runs_then_every_public_subcommand_is_listed_and_hidden_ones_are_not() {
+    let out = Command::new(bin()).arg("--help").output().unwrap();
+    let help = String::from_utf8_lossy(&out.stdout);
+    for sub in [
+        "expand", "list", "doctor", "version", "export", "which", "timings", "add", "remove",
+        "config", "init",
+    ] {
+        assert!(help.lines().any(|l| l.trim_start().starts_with(sub)), "{sub} missing:\n{help}");
+    }
+    for hidden in ["hook", "paste-clipboard", "precache"] {
+        assert!(!help.lines().any(|l| l.trim_start().starts_with(hidden)), "{hidden} shown:\n{help}");
+    }
+}
+
+// ─── behaviour-table rows: expand, hook, timings ──────────────────────────────
+
+/// Write `content` as `config.toml` in a fresh home and return both.
+fn home_with_config(content: &str) -> (TempDir, std::path::PathBuf) {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, content).unwrap();
+    (home, config)
+}
+
+#[test]
+fn given_two_unconditional_rules_for_one_key_when_expand_runs_then_the_first_wins() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"dup\"\nexpand = \"first\"\n[[abbr]]\nkey = \"dup\"\nexpand = \"second\"\n",
+    );
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "dup"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "first");
+}
+
+#[test]
+fn given_any_config_when_expand_names_an_unknown_shell_then_it_lists_the_supported_ones() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (_, stderr, ok) =
+        run_in_home(home.path(), &config, &["expand", "--token", "gst", "--shell", "fish"]);
+    assert!(!ok);
+    assert!(
+        stderr.contains("unknown shell 'fish'") && stderr.contains("bash, zsh, pwsh, clink, nu"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn given_an_empty_per_shell_condition_when_expand_runs_for_that_shell_then_the_rule_expands() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"rmf\"\nexpand = \"Remove-Item\"\nwhen_command_exists = { pwsh = [] }\n",
+    );
+    let (stdout, _, ok) =
+        run_in_home(home.path(), &config, &["expand", "--token", "rmf", "--shell", "pwsh"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "Remove-Item");
+}
+
+#[test]
+fn given_a_cursor_placeholder_when_expand_prints_plain_text_then_it_ends_with_unit_separator_and_cursor() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"gcam\"\nexpand = \"git commit -am '{}'\"\n");
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "gcam"]);
+    assert!(ok);
+    assert_eq!(stdout, "git commit -am ''\u{1f}16");
+}
+
+#[test]
+fn given_a_config_with_no_rules_when_expand_list_and_which_run_then_nothing_matches() {
+    let (home, config) = home_with_config("version = 1\n");
+    let (expanded, _, ok) = run_in_home(home.path(), &config, &["expand", "--token", "ls"]);
+    assert!(ok);
+    assert_eq!(expanded.trim(), "ls");
+    let (listed, _, ok) = run_in_home(home.path(), &config, &["list"]);
+    assert!(ok);
+    assert_eq!(listed.trim(), "");
+    let (which, _, _) = run_in_home(home.path(), &config, &["which", "ls"]);
+    assert!(which.contains("no rule"), "which: {which}");
+}
+
+/// `runex hook --shell bash` on `line` with the cursor at `cursor`.
+fn bash_hook(home: &Path, config: &Path, line: &str, cursor: usize, extra: &[&str]) -> (String, bool) {
+    let mut args = vec!["hook", "--shell", "bash", "--line", line, "--cursor"];
+    let cursor = cursor.to_string();
+    args.push(&cursor);
+    args.extend_from_slice(extra);
+    let (stdout, _, ok) = run_in_home(home, config, &args);
+    (stdout, ok)
+}
+
+#[test]
+fn given_a_missing_config_when_hook_runs_then_it_silently_inserts_a_space() {
+    let home = tempfile::tempdir().unwrap();
+    let (stdout, ok) = bash_hook(home.path(), &home.path().join("missing.toml"), "ls", 2, &[]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='ls '; READLINE_POINT=3");
+}
+
+#[test]
+fn given_a_paste_in_flight_when_hook_runs_then_it_inserts_a_space_without_expanding() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"ls\"\nexpand = \"ls --color=auto\"\n");
+    let (stdout, ok) = bash_hook(home.path(), &config, "ls", 2, &["--paste-pending"]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='ls '; READLINE_POINT=3");
+}
+
+#[test]
+fn given_any_config_when_hook_names_an_unknown_shell_then_it_fails() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (_, _, ok) = run_in_home(
+        home.path(),
+        &config,
+        &["hook", "--shell", "fish", "--line", "gst", "--cursor", "3"],
+    );
+    assert!(!ok);
+}
+
+#[test]
+fn given_a_buffer_ending_in_a_space_when_hook_runs_then_it_inserts_another_space() {
+    let (home, config) =
+        home_with_config("version = 1\n[[abbr]]\nkey = \"dup\"\nexpand = \"first\"\n");
+    let (stdout, ok) = bash_hook(home.path(), &config, "dup ", 4, &[]);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "READLINE_LINE='dup  '; READLINE_POINT=5");
+}
+
+#[test]
+fn given_a_rule_edited_by_hand_when_the_next_hook_runs_then_the_edit_applies() {
+    let (home, config) = home_with_config(ONE_RULE);
+    let (before, _) = bash_hook(home.path(), &config, "gst", 3, &[]);
+    assert!(before.contains("git status"), "{before}");
+
+    std::fs::write(&config, "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n").unwrap();
+    let (after, _) = bash_hook(home.path(), &config, "gst", 3, &[]);
+
+    assert!(after.contains("git stash"), "{after}");
+}
+
+#[test]
+fn given_two_keys_one_repeated_when_timings_runs_without_a_key_then_one_expand_row_per_unique_key() {
+    let (home, config) = home_with_config(
+        "version = 1\n[[abbr]]\nkey = \"gst\"\nexpand = \"git status\"\n[[abbr]]\nkey = \"lsx\"\nexpand = \"ls -x\"\n[[abbr]]\nkey = \"gst\"\nexpand = \"git stash\"\n",
+    );
+    let (stdout, _, ok) = run_in_home(home.path(), &config, &["timings", "--shell", "bash"]);
+    assert!(ok);
+    let expand_rows = stdout.lines().filter(|l| l.trim_start().starts_with("expand ")).count();
+    assert_eq!(expand_rows, 2, "{stdout}");
+    assert!(!stdout.contains("gst") && !stdout.contains("lsx"), "rows do not name their key: {stdout}");
+}
+
+#[test]
+fn given_a_missing_config_when_timings_runs_then_it_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let (_, _, ok) =
+        run_in_home(home.path(), &home.path().join("missing.toml"), &["timings", "--shell", "bash"]);
+    assert!(!ok);
+}
+
+#[test]
+fn given_only_a_self_loop_rule_when_which_why_runs_then_it_says_no_expansion_and_names_the_skip() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "version = 1\n[[abbr]]\nkey = \"loop\"\nexpand = \"loop\"\n").unwrap();
+    let (stdout, stderr, _) = run_in_home(dir.path(), &config, &["which", "loop", "--why"]);
+    assert!(stdout.contains("no-op"), "stdout: {stdout}\nstderr: {stderr}");
+    assert!(!stdout.contains("->"), "a self-loop must not be shown as an expansion: {stdout}");
+}
+
+#[test]
+fn given_rules_with_invalid_fields_when_doctor_runs_then_it_reports_the_parse_error_and_each_rejected_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "version = 1\n[[abbr]]\nkey = \"\"\nexpand = \"x\"\n[[abbr]]\nkey = \"k\"\nexpand = \"\"\n",
+    )
+    .unwrap();
+    let (stdout, stderr, _) = run_in_home(dir.path(), &config, &["doctor"]);
+    let out = format!("{stdout}{stderr}");
+    let parse = out.find("config_parse").unwrap_or_else(|| panic!("no config_parse row: {out}"));
+    let rejected = out.find("config_rejected_rules").unwrap_or_else(|| panic!("no rejected row: {out}"));
+    assert!(parse < rejected, "config_parse must come first: {out}");
+    assert!(out.contains("config_validation.abbr[1].key"), "{out}");
+    assert!(out.contains("config_validation.abbr[2].expand"), "{out}");
+}
+
+#[test]
+fn given_any_config_when_hidden_precache_runs_for_bash_then_it_prints_the_cache_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, ONE_RULE).unwrap();
+    let (stdout, stderr, ok) = run_in_home(dir.path(), &config, &["precache", "--shell", "bash"]);
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.starts_with("export RUNEX_CMD_CACHE_V1="), "stdout: {stdout}");
+}
+
+#[test]
+fn given_a_condition_command_in_a_prepended_dir_when_the_hook_runs_then_it_expands() {
+    let cfg = write_config(
+        "version = 1\n[[abbr]]\nkey = \"ls\"\nexpand = \"__runex_fake_lsd__\"\nwhen_command_exists = [\"__runex_fake_lsd__\"]\n",
+    );
+    let bins = fake_bin_dir(&["__runex_fake_lsd__"]);
+    let (stdout, stderr, ok) = run(
+        &["hook", "--shell", "bash", "--line", "ls", "--cursor", "2"],
+        Some(cfg.path()),
+        Some(bins.path()),
+    );
+    assert!(ok, "stderr: {stderr}");
+    assert!(stdout.contains("__runex_fake_lsd__"), "stdout: {stdout}");
+}
+
+#[test]
+fn given_a_missing_explicit_config_when_list_or_timings_runs_then_it_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("absent.toml");
+    for cmd in ["list", "timings"] {
+        let (_, stderr, ok) = run_in_home(dir.path(), &missing, &[cmd]);
+        assert!(!ok, "{cmd} must fail on a missing --config: {stderr}");
+    }
+}
