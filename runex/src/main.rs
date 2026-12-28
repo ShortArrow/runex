@@ -703,6 +703,30 @@ mod tests {
         assert!(!exists("__runex_other_fake__"));
     }
 
+    #[test]
+    fn make_command_exists_rejects_a_name_with_a_path_separator() {
+        // `sub/tool` exists under the prepend dir, so only the bare-name
+        // check stops `dir.join(cmd)` from finding it.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("sub").join("tool"), b"").unwrap();
+        let mut names = vec!["sub/tool"];
+        #[cfg(windows)]
+        names.push("sub\\tool");
+        #[cfg(not(windows))]
+        for name in ["a\\b", "a:b"] {
+            std::fs::write(dir.path().join(name), b"").unwrap();
+            names.push(name);
+        }
+        let borrowed = crate::util::path::make_command_exists(Some(dir.path()), None);
+        let owned =
+            crate::util::path::make_command_exists_owned(Some(dir.path().to_path_buf()), None);
+        for name in names {
+            assert!(!borrowed(name), "borrowed accepted {name:?}");
+            assert!(!owned(name), "owned accepted {name:?}");
+        }
+    }
+
     /// On Windows, child cmd.exe processes spawned by clink's lua `io.popen`
     /// inherit only a subset of the user's PATH (the User-scope PATH from the
     /// registry is sometimes missing). A binary in `~/.cargo/bin` (which is

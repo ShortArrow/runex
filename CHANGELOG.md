@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `runex add` names the rule it refuses by the number it would get,
+  counted from 1: `runex add "" x` on a config with one rule says
+  `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever
+  the config held. On a missing or unloadable config, `add` now reports
+  that before checking the key, expand or `--when` values.
+- `runex remove` refuses a read-only config (mode 444) with
+  "Permission denied", as `runex add` does. It used to rewrite the file
+  and leave it writable (mode 644). On a writable config the rewritten
+  file now keeps its permission bits, so a mode-600 config stays 600.
+- `runex init <shell>` with a shell name runex does not support (e.g.
+  `runex init fish`) fails before asking about or creating the config
+  file. It used to create the config first and then fail, leaving the
+  file behind.
+- `runex init` no longer prints "Try `gst<Space>` — it should expand"
+  and a reload step when the user declined the shell-integration
+  prompt. It says integration was not installed and to run
+  `runex init <shell>` again.
+- Every `runex doctor` row that names an `[[abbr]]` rule counts rules
+  from 1, as its own message (`rule #1`) and the config reference do.
+  These rows counted from 0, so one run could call the first rule
+  `abbr[1]` in one row and `abbr[0]` in another. Scripts that match
+  `runex doctor --json` names need the new numbers:
+  - `abbr[N].empty_key` → `abbr[N+1].empty_key`
+  - `abbr[N].self_loop` → `abbr[N+1].self_loop`
+  - `abbr[N].blank_expand` → `abbr[N+1].blank_expand`
+  - `strict.unreachable.abbr[N]` → `strict.unreachable.abbr[N+1]`
+  - `strict.unknown_field.abbr[N].<field>` →
+    `strict.unknown_field.abbr[N+1].<field>`
+
+  `config_validation.abbr[N].<field>` already counted from 1 and is
+  unchanged.
+- `runex which <key>` prints `<key>  [skipped: expand is blank]` when
+  the only matching rule's expansion is empty once `{}` is removed.
+  It printed `<key>: no rule found`, as if no rule matched.
+- `runex which` lists the missing `when_command_exists` commands in
+  the order the config gives them. The order changed from one run to
+  the next.
 - On Windows, the reload line `runex init bash` and `runex init zsh`
   print can be pasted into the shell: `source C:/Users/me/.bashrc`.
   It was written with backslashes, which bash removes, so the file
