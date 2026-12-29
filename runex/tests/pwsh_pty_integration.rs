@@ -108,3 +108,53 @@ fn space_without_matching_abbr_inserts_a_plain_space() {
         "no abbreviation is configured, so nothing may have expanded"
     );
 }
+
+/// A key that is also an alias: Enter alone runs the alias, and the
+/// Space handler replaces the buffer before PowerShell resolves the
+/// command, so `ls<Space>` expands. The alias points at a function
+/// that prints `ALIASED<n>` with a counter, built from two halves so
+/// the word appears only when it runs; a second run would print
+/// `ALIASED2`.
+#[test]
+fn enter_runs_the_alias_and_space_expands_a_key_that_is_also_an_alias() {
+    if !shell_available("pwsh") {
+        eprintln!("skipping: pwsh not available");
+        return;
+    }
+    let config = write_simple_config("ls", "Write-Host ('EXPAN' + 'DED')");
+    let mut session = PtySession::spawn(PtyShell::Pwsh, runex_bin_str(), config.path())
+        .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
+
+    session
+        .send_line("$global:n = 0; function Show-Aliased { $global:n++; Write-Host ('ALI' + 'ASED' + $global:n) }; Set-Alias -Name ls -Value Show-Aliased -Option AllScope -Force")
+        .expect("define the alias");
+    session.expect_prompt().expect("the definition line ran");
+    session.forget_output();
+    session.send("l").expect("send l");
+    session.expect_regex("l").expect("echo l");
+    session.send("s").expect("send s");
+    session.expect_regex("ls").expect("echo ls");
+    session.enter().expect("submit ls");
+    session
+        .expect_regex("ALIASED1")
+        .expect("Enter straight after `ls` runs the alias");
+    session.expect_prompt().expect("the alias line finished");
+    session.forget_output();
+
+    session.send("l").expect("send l");
+    session.expect_regex("l").expect("echo l");
+    session.send("s").expect("send s");
+    session.expect_regex("ls").expect("echo ls");
+    session.send(" ").expect("send space");
+    session
+        .expect_regex("Write-Host")
+        .expect("Space should replace ls with the expansion in the buffer");
+    session.enter().expect("submit the line");
+    session
+        .expect_regex("EXPANDED")
+        .expect("the expanded line ran");
+    assert!(
+        !session.saw("ALIASED2"),
+        "the buffer was rewritten before PowerShell could apply the alias"
+    );
+}

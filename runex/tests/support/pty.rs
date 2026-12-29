@@ -251,6 +251,14 @@ impl PtySession {
         self.inner.flush().ok()
     }
 
+    /// Forget the output read so far, so the next `expect` or `saw`
+    /// matches only what later keystrokes produce. For a test that
+    /// runs several lines in one session.
+    #[allow(dead_code)]
+    pub fn forget_output(&mut self) {
+        self.seen.clear();
+    }
+
     /// Send a bare Enter (CR) — used after [`Self::send`] typed a
     /// trigger key, to submit the resulting line.
     pub fn enter(&mut self) -> Option<()> {
