@@ -107,7 +107,7 @@ fn enter_runs_the_alias_and_space_expands_a_key_that_is_also_an_alias() {
         eprintln!("skipping: bash 4+ not available");
         return;
     }
-    let config = write_simple_config("ls", "echo EXPANDED");
+    let config = write_simple_config("lx", "echo EXPANDED");
     let mut session = PtySession::spawn(PtyShell::Bash, runex_bin_str(), config.path())
         .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
 
