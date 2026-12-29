@@ -96,12 +96,13 @@ fn space_expands_a_line_that_starts_with_a_dash() {
         .expect("bash should have expanded -n<Space> to `echo EXPANDED`");
 }
 
-/// A key that is also a shell alias still expands: the Space binding
-/// rewrites the line in readline, and bash looks at aliases only when
-/// it parses the finished line. The alias prints `ALIASED`, written in
-/// two quoted halves so the word appears only if the alias runs.
+/// A key that is also a shell alias: Enter alone runs the alias, and
+/// the Space binding rewrites the line in readline before bash looks
+/// at aliases, so `ls<Space>` expands. The alias prints `ALIASED<n>`
+/// with a counter, written in two quoted halves so the word appears
+/// only when the alias runs; the second run would print `ALIASED2`.
 #[test]
-fn space_expands_a_key_that_is_also_an_alias() {
+fn enter_runs_the_alias_and_space_expands_a_key_that_is_also_an_alias() {
     if !bash4_available() {
         eprintln!("skipping: bash 4+ not available");
         return;
@@ -110,15 +111,20 @@ fn space_expands_a_key_that_is_also_an_alias() {
     let mut session = PtySession::spawn(PtyShell::Bash, runex_bin_str(), config.path())
         .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
 
-    session.send_line("alias ls='echo ALI''ASED'");
-    session.send("ls ");
-    session.send_line("");
-
+    session.send_line("n=0; alias ls='echo ALI''ASED$((++n))'");
+    session.send_line("ls");
     session
-        .expect_regex(r"EXPANDED")
-        .expect("`ls<Space>` should expand although `ls` is an alias");
+        .expect_regex(r"ALIASED1")
+        .expect("Enter straight after `ls` runs the alias");
+
+    session.send("ls ");
+    session.send_line("; echo 'RX''DONE'");
+    session
+        .expect_regex("RXDONE")
+        .expect("the second line ran");
+    assert!(session.saw("EXPANDED"), "`ls<Space>` should expand although `ls` is an alias");
     assert!(
-        !session.saw("ALIASED"),
+        !session.saw("ALIASED2"),
         "the line was rewritten before bash could apply the alias"
     );
 }
