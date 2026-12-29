@@ -947,6 +947,10 @@ mod tests {
             format!("| `when_command_exists` — number of entries | {} |", grouped(MAX_CMD_LIST_LEN)),
             format!("| `number` — repetition unit | {} bytes |", grouped(MAX_NUMBER_UNIT_BYTES)),
             format!("| `[[abbr]]` — number of rules | {} |", grouped(MAX_ABBR_RULES)),
+            format!(
+                "| `{{number}}` — captured value | `1..={}` |",
+                crate::domain::expand::MAX_NUMERIC_REPEAT
+            ),
         ];
         for row in rows {
             assert!(text.contains(&row), "docs/config-reference.md lacks the row: {row}");

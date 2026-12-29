@@ -153,7 +153,7 @@ arguments:
 runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
 
-`--cursor` is the cursor position as the shell reports it, not a byte offset. runex reads the number from bash, zsh, clink and nu as a count of characters (Unicode scalar values), and the number from pwsh as a count of UTF-16 code units.
+`--cursor` is not a byte offset: its unit depends on `--shell`. runex reads the number from bash, zsh, clink and nu as a count of characters (Unicode scalar values), and the number from pwsh as a count of UTF-16 code units.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.
