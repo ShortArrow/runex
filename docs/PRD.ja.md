@@ -193,7 +193,7 @@ expand = "git commit -m"
 - `runex init <shell>` がシェル引数を受け、clink の lua も直接書き出す。既定の設定に動作サンプル（`gst → git status`）を含め、`init` 後にシェル別の "Next steps" を表示する
 - crates.io への publish を OIDC Trusted Publishing で CI 化した。長寿命の `CARGO_REGISTRY_TOKEN` はどこにも置かない。テストが通らないコミットからはタグ push でもバイナリを作らない
 - digest で固定したイメージによる Linux CI のコンテナ化
-- 配布経路: 6 ターゲットの GitHub Releases、crates.io、AUR（`runex-bin` と `runex`）、Homebrew tap、winget、`mise github:`
+- 配布経路: 8 ターゲットの GitHub Releases、crates.io、AUR（`runex-bin` と `runex`）、Homebrew tap、winget、`mise github:`
 - clink はバッファを 16 進数で送る。`"`、`%`、`!` を含むバッファでも展開できる
 - bash、zsh、pwsh、nu の PTY 経由キー押下テスト（`runex/tests/*_pty_integration.rs`）と、`runex init` の rc ファイル書き込みに関するプロパティテスト（`runex/tests/cli_integration.rs`）
 - `docs/recipes.md`（用途別の `config.toml` スニペット集）
