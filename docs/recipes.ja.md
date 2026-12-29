@@ -350,13 +350,15 @@ expand = "kubectl logs -f"
 
 ## 11. 既存の alias と名前が衝突する
 
-**用途:** `key = "ls"` と書いたのに、シェルに `alias ls=...` があってルールが発火しない。シェルは runex のフックより先に alias を展開します。
+**用途:** `key = "ls"` と書いていて、シェルにも `ls` という alias がある。この 2 つは打ち消し合いません。`ls` のあとでトリガーキーを押すと、シェルが alias を見るより前に runex が行を書き換えるので、略語が勝ちます。`ls` のあとですぐ Enter を押すと、行は書き換えられず、alias が実行されます。同じ名前が、押すキーによって別のコマンドになります。
 
-`runex doctor` はこの衝突を警告します。
+`runex doctor` は、PowerShell 自身が定義する alias との衝突を警告します。
 
 ```
-[WARN]  shell:bash:key:ls: conflicts with existing alias 'ls' -> ls --color=auto
+[WARN]  shell:pwsh:key:ls: conflicts with existing alias 'ls' -> Get-ChildItem
 ```
+
+rc ファイルやプロファイルに定義した alias は、この検査では検出されません。検査は bash を `--norc --noprofile` で、pwsh を `-NoProfile` で起動するので、どちらも読みません。上の警告は Windows の場合です。Windows の PowerShell では `ls` が組み込み alias ですが、Linux と macOS ではそうではありません。
 
 対処は 2 つあります。
 
@@ -373,7 +375,9 @@ when_command_exists = ["lsd"]
 unalias ls 2>/dev/null
 ```
 
-**動作:** どちらかを行ってから `runex doctor` を再実行すると、警告が消えます。
+PowerShell では、B はプロファイルに書く `Remove-Item Alias:ls` です。
+
+**動作:** A のあとで `runex doctor` を再実行すると、警告は消えます。B のあとでは、検査がプロファイルを読み込まないため、警告は残ります。`runex doctor --no-shell-aliases` で、これらの行を出さないようにできます。
 
 ---
 
