@@ -601,10 +601,8 @@ $ runex doctor --strict
 [OK]    config_file: found: ~/.config/runex/config.toml
 [OK]    config_parse: config loaded successfully
 [WARN]  strict.unknown_field.abr: unknown top-level field 'abr' (did you mean 'abbr'?)
-[WARN]  strict.unknown_field.abbr[0].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)
+[WARN]  strict.unknown_field.abbr[1].expad: unknown field 'expad' in abbr[1] (did you mean 'expand'?)
 ```
-
-The two numbers in the last row name the same rule: a `strict.*` check id counts rules from 0, while its message counts from 1, as the `config_validation.*` ids do.
 
 ### `runex add` / `runex remove` / `runex config reload`
 
