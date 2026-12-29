@@ -53,7 +53,7 @@ impl Bindings {
     }
 }
 
-/// Matching phase of a rule. Phases run in declaration order and a rule
+/// Matching phase of a rule. Phases run in the order [`PHASES`] lists and a rule
 /// in an earlier phase always beats one in a later phase, whatever the
 /// config order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,7 +322,9 @@ fn render_number(abbr: &Abbr, template: &str, bindings: &Bindings) -> Option<Str
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub(crate) enum SkipReason {
-    /// key == expand (self-loop guard).
+    /// The rule would rewrite the token to itself, or its rendering
+    /// tripped a render-time guard (length cap, missing unit), which
+    /// is reported under the same reason.
     SelfLoop,
     /// One or more `when_command_exists` commands were absent.
     ConditionFailed {
@@ -338,7 +340,7 @@ pub(crate) enum SkipReason {
 
 /// Result of a `which` lookup — mirrors `expand()` scan order exactly.
 ///
-/// `skipped` contains every rule that matched the key but was bypassed,
+/// `skipped` contains every rule that matched the token but was bypassed,
 /// in the same order `expand()` would skip them. This ensures `which_abbr`
 /// and `expand` agree on the final outcome even with duplicate-key rules.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -351,7 +353,7 @@ pub(crate) enum WhichResult {
         rule_index: usize,
         /// Commands that were checked via `when_command_exists` and passed.
         satisfied_conditions: Vec<String>,
-        /// Earlier rules with the same key that were skipped before this one.
+        /// Earlier rules that matched the token and were skipped before this one.
         skipped: Vec<(usize, SkipReason)>,
     },
     /// Every matching rule was skipped; here is why each one was bypassed.

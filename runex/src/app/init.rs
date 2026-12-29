@@ -94,6 +94,14 @@ pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>
     )
 }
 
+/// Closing blurb when the user declined the integration prompt: nothing
+/// was installed, so there is nothing to reload and no expansion yet.
+pub(crate) fn declined_integration_message(shell: Shell) -> String {
+    format!(
+        "Shell integration was not installed, so abbreviations will not expand yet.\nTo install it later, run `runex init {shell}` again and answer yes."
+    )
+}
+
 /// `path` as one word a POSIX shell reads back as the same file.
 fn sh_word(path: &str, windows: bool) -> String {
     // An unquoted backslash is an escape to the shell, and a Windows bash
@@ -175,6 +183,16 @@ mod tests {
         assert!(msg.to_lowercase().contains("cmd"),
             "clink next_steps must mention opening a new cmd window: {msg}");
         assert!(msg.contains("runex doctor"), "must suggest doctor: {msg}");
+    }
+
+    #[test]
+    fn given_declined_integration_when_init_ends_then_it_does_not_promise_expansion() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Pwsh, Shell::Nu, Shell::Clink] {
+            let msg = declined_integration_message(shell);
+            assert!(!msg.contains("gst<Space>"), "{shell}: {msg}");
+            assert!(!msg.contains("Reload"), "{shell}: {msg}");
+            assert!(msg.contains(&format!("`runex init {shell}`")), "{shell}: {msg}");
+        }
     }
 
     #[test]
