@@ -534,7 +534,8 @@ shell is left out; `--shell` picks another shell. A non-match is silent: `runex 
 no output, which is the shape a `[[ -z "$(runex list X)" ]]` script
 needs.
 
-The filter applies to `--json` the same way:
+With `--json` the key filter is the same, but rules for every shell
+are included and a non-match prints `[]`:
 
 ```bash
 runex list ll --json

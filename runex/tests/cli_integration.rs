@@ -299,6 +299,14 @@ fn list_filter_prints_config_order_for_the_shell_asked_about() {
     let (stdout, _, ok) = run(&["list", "ll", "--shell", "pwsh"], Some(cfg.path()), None);
     assert!(ok);
     assert_eq!(stdout.lines().count(), 3, "pwsh has all three: {stdout}");
+
+    let (stdout, _, ok) = run(&["list", "ll", "--json", "--shell", "bash"], Some(cfg.path()), None);
+    assert!(ok);
+    assert!(stdout.contains("Get-ChildItem"), "--json keeps rules of every shell: {stdout}");
+
+    let (stdout, _, ok) = run(&["list", "nope", "--json"], Some(cfg.path()), None);
+    assert!(ok);
+    assert_eq!(stdout.trim(), "[]", "--json prints an empty array on a non-match");
 }
 
 #[test]
