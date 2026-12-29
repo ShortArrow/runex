@@ -857,11 +857,12 @@ pub(crate) fn load_config(path: &std::path::Path) -> Result<Config, ConfigError>
 
 /// Append an abbreviation rule to a config file.
 ///
-/// Validates the new rule (using the pure `check_*` helpers), then
-/// validates the aggregate state the append would produce: the
-/// `--when` list must fit `MAX_CMD_LIST_LEN`, the existing config
-/// must load (so `add` never extends a file the next load rejects,
-/// including a missing or version-less one), and the resulting rule
+/// Loads the existing config first (so `add` never extends a file the
+/// next load rejects, including a missing or version-less one), then
+/// validates the new rule with the pure `check_*` helpers, numbering
+/// it as the rule it would become (existing count + 1, from 1 like
+/// every `abbr rule #N` message), then the aggregate state: the
+/// `--when` list must fit `MAX_CMD_LIST_LEN` and the resulting rule
 /// count must fit `MAX_ABBR_RULES`. Only then delegates the file
 /// append to [`crate::infra::config_store::append_abbr_block`].
 pub(crate) fn append_abbr_to_file(
@@ -870,7 +871,8 @@ pub(crate) fn append_abbr_to_file(
     expand: &str,
     when_command_exists: Option<&[String]>,
 ) -> Result<(), ConfigError> {
-    let n = 0; // validation uses 1-indexed rule numbers, but we use 0 for "new rule"
+    let existing = load_config(path)?;
+    let n = existing.abbr.len() + 1;
     if let Some(reason) = check_abbr_key(key) {
         return Err(ValidationIssue::Rule { rule_index: n, field_path: "key".into(), reason }.to_config_error());
     }
@@ -892,8 +894,7 @@ pub(crate) fn append_abbr_to_file(
             }
         }
     }
-    let existing = load_config(path)?;
-    if existing.abbr.len() + 1 > MAX_ABBR_RULES {
+    if n > MAX_ABBR_RULES {
         return Err(ValidationIssue::Config { reason: ValidationReason::TooManyRules }.to_config_error());
     }
     crate::infra::config_store::append_abbr_block(path, key, expand, when_command_exists).map_err(ConfigError::from)
@@ -1693,6 +1694,49 @@ expand = "git push"
         std::fs::write(&path, "version = 1\n").unwrap();
 
         assert!(append_abbr_to_file(&path, "", "git commit", None).is_err());
+    }
+
+    /// The rule `add` refuses would be appended after the existing
+    /// ones, so its message numbers it as the next rule, counted from
+    /// 1 like every other `abbr rule #N` message.
+    #[test]
+    fn append_abbr_error_numbers_the_new_rule_after_the_existing_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "version = 1\n[[abbr]]\nkey = \"gp\"\nexpand = \"git push\"\n").unwrap();
+
+        let err = append_abbr_to_file(&path, "", "x", None).unwrap_err().to_string();
+        assert!(err.starts_with("abbr rule #2: key is empty"), "{err}");
+        let err = append_abbr_to_file(&path, "k", "", None).unwrap_err().to_string();
+        assert!(err.starts_with("abbr rule #2: expand is empty"), "{err}");
+    }
+
+    /// No refusal `add` can give for the first rule of a config may
+    /// call it `rule #0`.
+    #[test]
+    fn append_abbr_error_never_names_rule_zero_for_the_first_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "version = 1\n").unwrap();
+
+        let too_many: Vec<String> = (0..=MAX_CMD_LIST_LEN).map(|i| format!("c{i}")).collect();
+        let cases: Vec<(&str, &str, Option<Vec<String>>)> = vec![
+            ("", "x", None),
+            (" ", "x", None),
+            ("k\0", "x", None),
+            ("k", "", None),
+            ("k", " ", None),
+            ("k", "x\u{7}", None),
+            ("k", "x", Some(vec![String::new()])),
+            ("k", "x", Some(vec!["a/b".into()])),
+            ("k", "x", Some(too_many)),
+        ];
+        for (key, expand, when) in cases {
+            let err = append_abbr_to_file(&path, key, expand, when.as_deref()).unwrap_err().to_string();
+            assert!(!err.contains("rule #0"), "{key:?} {expand:?}: {err}");
+            assert!(err.starts_with("abbr rule #1: "), "{key:?} {expand:?}: {err}");
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "version = 1\n");
     }
 
     /// `runex add` must not be able to write a rule that the next

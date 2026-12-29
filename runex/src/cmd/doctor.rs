@@ -40,10 +40,7 @@ pub(crate) fn build_doctor_env_info(config: Option<&Config>) -> doctor::DoctorEn
     // (matching `handle_export`'s clink full-path fallback) so a fresh
     // `runex doctor` after upgrade matches what `runex init clink`
     // would write today.
-    let clink_bin = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(|s| s.to_string()))
-        .unwrap_or_else(|| "runex".to_string());
+    let clink_bin = crate::util::path::current_exe_or_default("runex");
     info.clink_export_for_drift_check = Some(crate::app::shell_export::export_script(
         Shell::Clink,
         &clink_bin,
