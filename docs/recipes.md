@@ -460,11 +460,15 @@ other categories.
 ## 11. Dealing with a name conflict against an existing alias
 
 **Use case:** you wrote `key = "ls"` and your shell also has an alias
-named `ls`. The two do not cancel out. When you press the trigger key
-after `ls`, runex rewrites the line before the shell looks at its
-aliases, so the abbreviation wins. When you press Enter straight after
-`ls`, nothing rewrites the line and the alias runs. One name then means
-two commands, depending on the key you press.
+named `ls`. In bash and zsh the two do not cancel out. When you press
+the trigger key after `ls`, runex rewrites the line before the shell
+looks at its aliases, so the abbreviation wins. When you press Enter
+straight after `ls`, nothing rewrites the line and the alias runs. One
+name then means two commands, depending on the key you press.
+
+In PowerShell the trigger key also replaces `ls` with the expansion.
+What Enter alone does there is not tested, so this recipe does not
+describe it.
 
 `runex doctor` reports the aliases PowerShell defines by itself:
 
