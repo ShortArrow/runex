@@ -225,8 +225,10 @@ when_command_exists = ["git"]
 [[abbr]]
 key = "rm"
 expand = { default = "rm -i", pwsh = "Remove-Item" }
-when_command_exists = { default = ["rm"], pwsh = ["Remove-Item"] }
+when_command_exists = { default = ["rm"], pwsh = [] }
 ```
+
+`when_command_exists` looks for a program file of that name on PATH. A PowerShell cmdlet, alias or function is not a file, so a rule that names `Remove-Item` finds nothing and does not expand. Where the expansion is a cmdlet, give that shell an empty list: no condition.
 
 ### Evaluation order
 
