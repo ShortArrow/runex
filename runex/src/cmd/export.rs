@@ -2,7 +2,8 @@
 //! the shell wrapper sources at startup.
 //!
 //! `validate_bin` lives here (not in `util/`) because its policy is
-//! export-specific: only `--bin` ever flows through it, and the
+//! export-specific: it checks the binary path baked into the script
+//! (`--bin`, or `current_exe()` when that is omitted), and the
 //! "printable ASCII only" guard exists to stop Unicode homoglyphs
 //! from being baked into a generated shell script.
 

@@ -140,6 +140,11 @@ fn open_config_for_append_safely(path: &Path) -> std::io::Result<std::fs::File> 
 /// loads it as a runex config first and refuses otherwise, so a link
 /// pointed at a file runex would not accept is never rewritten.
 ///
+/// A config the caller cannot open for writing (mode 444, the Windows
+/// read-only attribute) is refused before anything is written, as an
+/// append to it would be; otherwise the rewritten file keeps the
+/// original permission bits.
+///
 /// Hard links are not preserved: `rename` replaces the directory entry,
 /// so the other name keeps the old content. There is no portable way to
 /// detect a hard link from Rust's stable API on Windows, and dotfile
@@ -165,6 +170,11 @@ fn atomically_write_config(path: &Path, contents: &str) -> Result<(), ConfigStor
         })?;
     let tmp = parent.join(format!(".{file_name}.runex.tmp"));
 
+    // A rename needs only directory write access, so without this probe
+    // a read-only config would be replaced where `add` is refused.
+    drop(std::fs::OpenOptions::new().write(true).open(path).map_err(ConfigStoreError::Io)?);
+    let original_permissions = std::fs::metadata(path).map_err(ConfigStoreError::Io)?.permissions();
+
     // Best-effort cleanup of a stale temp file from a previous crash.
     let _ = std::fs::remove_file(&tmp);
 
@@ -186,10 +196,12 @@ fn atomically_write_config(path: &Path, contents: &str) -> Result<(), ConfigStor
         .map_err(ConfigStoreError::Io)?;
 
     file.write_all(contents.as_bytes()).map_err(ConfigStoreError::Io)?;
-    file.sync_all().map_err(ConfigStoreError::Io)?;
+    let written = file
+        .set_permissions(original_permissions)
+        .and_then(|()| file.sync_all());
     drop(file);
 
-    std::fs::rename(&tmp, path).map_err(|e| {
+    written.and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         ConfigStoreError::Io(e)
     })
@@ -199,7 +211,9 @@ fn atomically_write_config(path: &Path, contents: &str) -> Result<(), ConfigStor
 /// and formatting. The caller is responsible for validating the
 /// `key`, `expand`, and `when_command_exists` values — the wrapper
 /// `app::config::append_abbr_to_file` does that before calling here.
-/// Rejects symlinks at the final path component on Unix.
+/// On Unix a symlink at the final path component is followed, so the
+/// block lands in the link's target; a dangling link is refused (see
+/// [`open_config_for_append_safely`]).
 pub(crate) fn append_abbr_block(
     path: &Path,
     key: &str,
@@ -368,6 +382,89 @@ mod tests {
             "the symlink target must have lost the rule: {repo_copy}"
         );
         assert!(repo_copy.contains("key = \"aaa\""), "unrelated rules must survive");
+    }
+
+    const TWO_RULES: &str = "version = 1\n\n[[abbr]]\nkey = \"aaa\"\nexpand = \"echo a\"\n\n[[abbr]]\nkey = \"ghqm\"\nexpand = \"ghq list\"\n";
+
+    /// Given a read-only config, when `remove` runs, then it refuses
+    /// like `add` does and leaves the file and its read-only flag alone.
+    #[test]
+    fn remove_abbr_block_refuses_read_only_config_and_leaves_it_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, TWO_RULES).unwrap();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&path, perms).unwrap();
+
+        let result = remove_abbr_block(&path, "ghqm");
+
+        let after = std::fs::read_to_string(&path).unwrap();
+        let still_readonly = std::fs::metadata(&path).unwrap().permissions().readonly();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(&path, perms).unwrap();
+        assert!(result.is_err(), "remove must refuse a read-only config: {result:?}");
+        assert_eq!(after, TWO_RULES, "the read-only config must be unchanged");
+        assert!(still_readonly, "the config must stay read-only");
+    }
+
+    /// Given a config with mode 600, when `remove` rewrites it, then
+    /// the rewritten file is still mode 600.
+    #[cfg(unix)]
+    #[test]
+    fn remove_abbr_block_keeps_config_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, TWO_RULES).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        remove_abbr_block(&path, "ghqm").expect("remove");
+
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode, 0o600, "mode must survive remove, got {mode:o}");
+    }
+
+    /// Given a half-written temp file left by a crashed rewrite, when
+    /// `remove` runs, then the config is rewritten whole and the temp
+    /// file is gone.
+    #[test]
+    fn given_a_temp_file_left_by_a_crash_when_remove_runs_then_the_config_is_rewritten_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, TWO_RULES).unwrap();
+        let tmp = dir.path().join(".config.toml.runex.tmp");
+        std::fs::write(&tmp, "version = 1\n[[abbr]]\nkey = \"ha").unwrap();
+
+        remove_abbr_block(&path, "ghqm").expect("remove");
+
+        let left = std::fs::read_to_string(&path).unwrap();
+        assert!(!left.contains("ghqm"), "{left}");
+        assert!(left.starts_with("version = 1"), "{left}");
+        assert!(!tmp.exists(), "the temp file must not stay behind");
+    }
+
+    /// Given a mode-444 config, when `remove` runs, then it refuses and
+    /// the mode stays 444.
+    #[cfg(unix)]
+    #[test]
+    fn remove_abbr_block_refuses_mode_444_config() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, TWO_RULES).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+        let result = remove_abbr_block(&path, "ghqm");
+
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
+        let after = std::fs::read_to_string(&path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(result.is_err(), "remove must refuse a mode-444 config: {result:?}");
+        assert_eq!(after, TWO_RULES);
+        assert_eq!(mode, 0o444, "mode must stay 444, got {mode:o}");
     }
 
     /// `add` must follow the same dotfiles idiom as `remove` and the
