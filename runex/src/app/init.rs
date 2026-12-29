@@ -205,7 +205,7 @@ mod tests {
             "pwsh next_steps must explain reload: {msg}");
     }
 
-    /// `exec $SHELL` reloads bash and zsh only. A quickstart that shows
+    /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
     /// it has to give the step init prints for the other shells too.
     #[test]
     fn quickstarts_give_the_reload_step_of_every_shell() {
