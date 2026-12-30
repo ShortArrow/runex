@@ -668,6 +668,8 @@ platform and attaches archives to the auto-created GitHub release.
 | x86_64-pc-windows-msvc         | windows-latest  | zip     |
 | x86_64-unknown-linux-gnu       | ubuntu-latest   | tar.gz  |
 | aarch64-unknown-linux-gnu      | ubuntu-latest   | tar.gz  |
+| x86_64-unknown-linux-musl      | ubuntu-latest   | tar.gz, deb |
+| aarch64-unknown-linux-musl     | ubuntu-24.04-arm | tar.gz, deb |
 | x86_64-apple-darwin            | macos-latest    | tar.gz  |
 | aarch64-apple-darwin           | macos-latest    | tar.gz  |
 | aarch64-linux-android (Termux) | ubuntu-latest   | tar.gz  |
