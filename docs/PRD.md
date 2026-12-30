@@ -220,7 +220,7 @@ See `docs/config-reference.md` for the full field reference.
   tag push can never ship binaries from a commit whose tests didn't
   finish.
 - Containerized Linux CI with a digest-pinned image.
-- Distribution: GitHub Releases for six targets, crates.io, AUR
+- Distribution: GitHub Releases for eight targets, crates.io, AUR
   (`runex-bin` and `runex`), Homebrew tap, winget, `mise github:`.
 - clink sends the buffer hex-encoded, so `"`, `%` and `!` in the
   buffer no longer break expansion.
