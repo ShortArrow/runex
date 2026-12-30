@@ -150,8 +150,10 @@ hidden subcommand `runex hook`, passing the current buffer and cursor as
 arguments:
 
 ```
-runex hook --shell <shell> --line=<buffer> --cursor <byte_offset>
+runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
+
+`--cursor` is not a byte offset: its unit depends on `--shell`. runex reads the number from bash, zsh, clink and nu as a count of characters (Unicode scalar values), and the number from pwsh as a count of UTF-16 code units.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.
@@ -409,6 +411,11 @@ Runex validates each field at config load time and rejects invalid values with a
 | `when_command_exists` — number of entries | 64 |
 | `number` — repetition unit | 32 bytes |
 | `{number}` — captured value | `1..=128` |
+| `[[abbr]]` — number of rules | 10 000 |
+| config file | 10 MiB |
+| command line passed to `runex hook` | 16 KiB |
+
+A config past one of these limits fails to load, with two exceptions. A `{number}` value outside its range matches no rule. The last row is not a config limit: given a longer command line, `runex hook` answers with a plain space and expands nothing.
 
 **Rejected characters** (in `key`, `expand`, and `when_command_exists` entries):
 
