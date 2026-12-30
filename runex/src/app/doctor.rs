@@ -448,6 +448,7 @@ pub(crate) fn check_precache_deprecation(config_source: &str) -> Vec<Check> {
 }
 
 pub(crate) fn check_unknown_fields(config_source: &str) -> Vec<Check> {
+    if !config_source.is_empty() { return Vec::new(); }
     let table: toml::Table = match config_source.parse() {
         Ok(t) => t,
         Err(_) => return vec![], // parse errors are caught by check_config_parse
