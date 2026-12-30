@@ -589,7 +589,7 @@ pub(crate) fn check_cache_freshness(
         // Bare `runex` is a deliberate power-user override
         // (explicit `--bin runex`) — accept it without checking
         // existence on disk since it's PATH-resolved at run time.
-        if bin != "runex" && !std::path::Path::new(bin).exists() {
+        if bin != "runex" && (!std::path::Path::new(bin).exists() || std::env::current_exe().ok().as_deref() != Some(std::path::Path::new(bin))) {
             return IntegrationCheck::Outdated {
                 name,
                 detail: format!(
