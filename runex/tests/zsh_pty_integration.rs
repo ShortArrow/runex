@@ -63,3 +63,36 @@ fn space_expands_a_line_that_starts_with_a_dash() {
         .expect_regex(r"EXPANDED")
         .expect("zsh should have expanded -n<Space> to `echo EXPANDED`");
 }
+
+/// A key that is also a shell alias: Enter alone runs the alias, and
+/// the Space widget rewrites the buffer before zsh looks at aliases,
+/// so `ls<Space>` expands. The alias prints `ALIASED<n>` with a
+/// counter, in two quoted halves so the word appears only when the
+/// alias runs; a second run would print `ALIASED2`.
+#[test]
+fn enter_runs_the_alias_and_space_expands_a_key_that_is_also_an_alias() {
+    if !shell_available("zsh") {
+        eprintln!("skipping: zsh not available");
+        return;
+    }
+    let config = write_simple_config("ls", "echo EXPANDED");
+    let mut session = PtySession::spawn(PtyShell::Zsh, runex_bin_str(), config.path())
+        .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
+
+    session.send_line("n=0; alias ls='echo ALI''ASED$((++n))'");
+    session.send_line("ls");
+    session
+        .expect_regex(r"ALIASED1")
+        .expect("Enter straight after `ls` runs the alias");
+
+    session.send("ls ");
+    session.send_line("; echo 'RX''DONE'");
+    session
+        .expect_regex("RXDONE")
+        .expect("the second line ran");
+    assert!(session.saw("EXPANDED"), "`ls<Space>` should expand although `ls` is an alias");
+    assert!(
+        !session.saw("ALIASED2"),
+        "the buffer was rewritten before zsh could apply the alias"
+    );
+}

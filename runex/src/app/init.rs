@@ -94,6 +94,14 @@ pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>
     )
 }
 
+/// Closing blurb when the user declined the integration prompt: nothing
+/// was installed, so there is nothing to reload and no expansion yet.
+pub(crate) fn declined_integration_message(shell: Shell) -> String {
+    format!(
+        "Shell integration was not installed, so abbreviations will not expand yet.\nTo install it later, run `runex init {shell}` again and answer yes."
+    )
+}
+
 /// `path` as one word a POSIX shell reads back as the same file.
 fn sh_word(path: &str, windows: bool) -> String {
     // An unquoted backslash is an escape to the shell, and a Windows bash
@@ -178,6 +186,16 @@ mod tests {
     }
 
     #[test]
+    fn given_declined_integration_when_init_ends_then_it_does_not_promise_expansion() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Pwsh, Shell::Nu, Shell::Clink] {
+            let msg = declined_integration_message(shell);
+            assert!(!msg.contains("gst<Space>"), "{shell}: {msg}");
+            assert!(!msg.contains("Reload"), "{shell}: {msg}");
+            assert!(msg.contains(&format!("`runex init {shell}`")), "{shell}: {msg}");
+        }
+    }
+
+    #[test]
     fn next_steps_for_pwsh_mentions_dot_profile() {
         let msg = next_steps_message(
             Shell::Pwsh,
@@ -185,6 +203,29 @@ mod tests {
         );
         assert!(msg.contains("$PROFILE") || msg.contains(". /"),
             "pwsh next_steps must explain reload: {msg}");
+    }
+
+    /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
+    /// it has to give the step init prints for the other shells too.
+    #[test]
+    fn quickstarts_give_the_reload_step_of_every_shell() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let pwsh = next_steps_message(Shell::Pwsh, None);
+        let nu = next_steps_message(Shell::Nu, None);
+        assert!(pwsh.contains("`. $PROFILE`") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
+
+        for quickstart in ["README.md", "docs/README.ja.md", "runex/README.md"] {
+            let text = std::fs::read_to_string(root.join(quickstart))
+                .unwrap_or_else(|e| panic!("read {quickstart}: {e}"));
+            assert!(text.contains("exec $SHELL"), "{quickstart} no longer shows the bash step");
+            let other_shells = text
+                .lines()
+                .find(|l| l.contains("`. $PROFILE`"))
+                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `. $PROFILE`"));
+            for step in ["`exec nu`", "Clink"] {
+                assert!(other_shells.contains(step), "{quickstart}: {other_shells:?} lacks {step}");
+            }
+        }
     }
 
     /// `clink_lua_install_path_with_resolver` decides where `runex

@@ -181,12 +181,13 @@ pub(crate) fn run_with_timeout(
     }
 }
 
-/// Run a command with a timeout.
+/// Run a command and wait for it to exit. This non-Unix version does
+/// not enforce `_timeout_secs`.
 ///
-/// Returns `Some(stdout bytes)` when the child exits successfully within
-/// `timeout_secs` seconds and its output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`].
-/// Returns `None` if the child times out, exits with a non-zero status, or produces
-/// oversized output.
+/// Returns `Some(stdout bytes)` when the child exits successfully and its
+/// output fits within [`MAX_SUBPROCESS_OUTPUT_BYTES`]. Returns `None` if the
+/// child cannot be started or waited on, exits with a non-zero status, or
+/// produces oversized output.
 #[cfg(not(unix))]
 pub(crate) fn run_with_timeout(
     program: &str,
