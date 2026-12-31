@@ -179,7 +179,7 @@ clink は cmd.exe のコマンドラインを通して runex を呼びます。c
 
 ## `runex doctor` で確認する
 
-`runex doctor` は設定を検証し、`when_command_exists` に書いたコマンドをすべて解決し、各シェルの連携状態を調べます。
+`runex doctor` は設定を検証し、`when_command_exists` に書いたコマンドをすべて解決し、各シェルの連携状態を調べます。以下のサンプルは、`runex init bash` を実行済みで、runex の行がない PowerShell プロファイルが存在し、`~/.zshrc`、nushell の `env.nu`、clink のスクリプトは存在せず、`lsd` を必要とする 1 つのルールには `lsd` がインストールされているホームフォルダーで、`XDG_*`、`RUNEX_*` の環境変数がいずれも設定されていない場合に、この手引きと同じ版の runex が Linux 上で出力する内容を、色コードを除き、ホームフォルダーを ~ として示したものです：
 
 ```
 $ runex doctor
@@ -193,6 +193,7 @@ $ runex doctor
 [OK]    integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
 [OK]    integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
 [OK]    integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
+[OK]    integration:clink: no clink integration found — assuming clink is not in use
 [OK]    command:lsd: 'lsd' found (required by 'ls')
 ```
 

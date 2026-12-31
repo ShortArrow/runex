@@ -179,7 +179,7 @@ clink reaches runex through a cmd.exe command line, which cannot carry `"`, `%` 
 
 ## Check the result with `runex doctor`
 
-`runex doctor` validates the config, resolves every `when_command_exists` command, and inspects each shell's integration:
+`runex doctor` validates the config, resolves every `when_command_exists` command, and inspects each shell's integration. The sample is what the runex version of this guide prints on Linux, without colour codes and with the home folder written as ~, for a home where `runex init bash` was run, a PowerShell profile exists without the runex lines, no `~/.zshrc`, nushell `env.nu` or clink script exists, the one rule that needs `lsd` has it installed, and none of the `XDG_*`, `RUNEX_*` environment variables is set:
 
 ```
 $ runex doctor
@@ -193,6 +193,7 @@ $ runex doctor
 [OK]    integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
 [OK]    integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
 [OK]    integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
+[OK]    integration:clink: no clink integration found — assuming clink is not in use
 [OK]    command:lsd: 'lsd' found (required by 'ls')
 ```
 

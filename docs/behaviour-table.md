@@ -137,7 +137,7 @@ No cell differs from a documented Then.
 
 | ID | Given | When | Then (expected) | Source of Then | Pinned by | Today |
 |---|---|---|---|---|---|---|
-| D-01 | valid config `version=1` + one rule | `doctor` | `[OK]    config_file: found`, `[OK]    config_parse: config loaded successfully`, exit 0 | SU:185-197 | tests/cli_integration.rs::doctor_passes_with_valid_config | matches |
+| D-01 | valid config `version=1` + one rule | `doctor` | `[OK]    config_file: found`, `[OK]    config_parse: config loaded successfully`, exit 0 | SU:185-198 | tests/cli_integration.rs::doctor_passes_with_valid_config | matches |
 | D-02 | `--config` names a missing file | `doctor` | config_file reported as not found, non-zero exit | CHANGELOG ~349, SU:89 | tests/cli_integration.rs::doctor_fails_with_missing_config, tests/cli_integration.rs::doctor_with_missing_explicit_config_marks_config_file_error | matches (`[ERROR] config_file: not found`, exit 1) |
 | D-03 | `RUNEX_CONFIG` = missing path, no `--config` | `doctor` | same as D-02 for that path | CR:8, CR:435 | tests/cli_integration.rs::given_runex_config_names_a_missing_file_when_doctor_runs_then_config_file_is_an_error | matches |
 | D-04 | `RUNEX_CONFIG` = missing, `--config` = valid | `doctor` | `--config` wins, config loads | CR:435 "Overridden by `--config`", PRD:141 | tests/cli_integration.rs::given_runex_config_missing_and_config_valid_when_doctor_runs_then_config_wins | matches (OK, exit 0) |
@@ -159,8 +159,8 @@ No cell differs from a documented Then.
 | D-20 | rc file uses pre-0.1.16 `runex export` line | `doctor` | WARN outdated, names fix | CR:568 | src/infra/integration_check.rs::outdated_when_only_legacy_eval_present | matches (bash/zsh rows observed) |
 | D-21 | cache with older schema version | `doctor` | WARN `integration:<shell>:cache`, run `runex init` | CR:570, design.md:16 | tests/cli_integration.rs::given_a_cache_of_an_older_schema_when_doctor_runs_then_it_warns_to_rerun_init | matches ("version 2 but this runex expects version 3") |
 | D-22 | no cache | `doctor` | OK row naming `runex init <shell>` | CR:569 | src/infra/integration_check.rs::skipped_when_cache_does_not_exist | matches |
-| D-23 | clink lua differs from current output | `doctor` | WARN `integration:clink: outdated` | CR:572, SU:216 | src/infra/integration_check.rs::clink_lua_drift_returns_outdated | matches |
-| D-24 | any state | `doctor` | never edits a file | SU:81, SU:208 | tests/cli_integration.rs::given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes (redirected home only) | matches |
+| D-23 | clink lua differs from current output | `doctor` | WARN `integration:clink: outdated` | CR:572, SU:217 | src/infra/integration_check.rs::clink_lua_drift_returns_outdated | matches |
+| D-24 | any state | `doctor` | never edits a file | SU:81, SU:209 | tests/cli_integration.rs::given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes (redirected home only) | matches |
 | D-25 | shell alias equals an abbr key | `doctor` (aliases on) | WARN about collision | CHANGELOG ~92 | src/app/shell_alias_conflicts.rs::collect_shell_alias_conflicts_reports_pwsh_and_bash | not probed (spawns shells) |
 | D-26 | same | `doctor --no-shell-aliases` | alias checks skipped, no shells spawned | PRD:119 | tests/cli_integration.rs::doctor_no_shell_aliases_skips_external_shells | matches (no alias rows) |
 | D-27 | valid config | `doctor --json` | JSON array of {name,status,detail} | RM:127, PRD:144 | tests/cli_integration.rs::doctor_json_is_valid_json_array, tests/cli_integration.rs::json_doctor_contract_pins_name_and_status_enum | matches |
