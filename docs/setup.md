@@ -63,6 +63,8 @@ The `runex-bin:` line records the absolute path of the binary that ran `runex in
 | nu | `env.nu` in nushell's config directory (see below) | `const __runex_integration = if ('<cache>' \| path exists) { '<cache>' } else { null }; source $__runex_integration` |
 | clink | none; clink loads every `.lua` in its scripts directory | none |
 
+On Windows, `~` in this table is the user profile folder, `%USERPROFILE%`, whatever `HOME` holds. Two setups make the shell read another file than the one runex writes: a Git Bash or zsh whose `HOME` points somewhere else reads the rc file there, and a PowerShell whose Documents folder is redirected, for example into OneDrive, reads the profile `$PROFILE` prints. In either case, copy the block into the file the shell reads.
+
 Nushell's config directory is the one `$nu.default-config-dir` prints: `$XDG_CONFIG_HOME/nushell` when `XDG_CONFIG_HOME` holds an absolute path, otherwise `%APPDATA%\nushell` on Windows, `~/Library/Application Support/nushell` on macOS and `~/.config/nushell` elsewhere. Without `XDG_CONFIG_HOME`, runex 0.1.21 and earlier wrote to `~/.config/nushell/env.nu` on every system, a file nushell does not load on Windows or macOS. `runex doctor` warns under `integration:nu:former_location` when that file still holds the runex lines.
 
 The nu line needs nushell 0.102 or later, the first release where `source null` does nothing. Nushell resolves `source` while it parses `env.nu`, so the check for the cache has to be a `const`. runex 0.1.21 and earlier wrote `if ('<cache>' | path exists) { source '<cache>' }`, which stops `env.nu` from loading once the cache file is gone. `runex init` never rewrites a line it wrote before; `runex doctor` warns under `integration:nu` when it finds the old line, and prints the line to replace it with.
@@ -145,7 +147,7 @@ Pasted text is inserted without expanding mid-paste. The integration reads PSRea
 
 **PSReadLine must be loaded.** The integration registers a key handler with `Set-PSReadLineKeyHandler`. PowerShell 7 and Windows PowerShell 5.1 both ship PSReadLine, and the integration treats them the same. `Get-Module PSReadLine | Format-List Name,Version,Path` shows whether it is loaded and from where.
 
-**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile.
+**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile. In 5.1, `$PROFILE` is the 5.1 file, so the `. $PROFILE` step that `runex init pwsh` prints reloads that file and not the one runex wrote.
 
 **Windows PowerShell 5.1 needs an execution policy that allows dot-sourcing.** The default `Restricted` policy blocks the `.ps1` cache file, so the profile line does nothing. Allow it with:
 
