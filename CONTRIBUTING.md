@@ -111,6 +111,17 @@ visible as a one-line commit reviewable like any other change.
 - Keep functions small and single-purpose. Prefer flat code over deep nesting.
 - Do not add error handling, fallbacks, or validation for scenarios that cannot occur. Trust internal invariants; validate only at system boundaries (user input, external processes, file I/O).
 
+### Documentation
+
+- These rules hold for Markdown files in the top folder, in `runex/` and below `docs/`. Every relative link points to something that exists in the repository, and to a heading in that file when it has a `#anchor`.
+- A Japanese document `X.ja.md` sits beside its English `X.md`, except `docs/README.ja.md`, which translates the top-level `README.md`. An English document need not have a Japanese one.
+- English and Japanese documents use the same heading levels in the same order.
+- English and Japanese documents use the same fenced code blocks.
+- Comments in a code block may be translated or left out.
+- A description without a comment marker may be translated when three or more spaces separate it from the command.
+- Content in `text` code blocks may be translated freely.
+- `runex/tests/docs_structure.rs` checks the links, the heading levels and what is left of the code blocks without those parts. It does not check external links or whether a translation is right.
+
 ### Test discipline (TDD)
 
 - Write a failing test first, confirm it is red, then write the minimal code to make it green.
