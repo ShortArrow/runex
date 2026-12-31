@@ -205,6 +205,23 @@ mod tests {
             "pwsh next_steps must explain reload: {msg}");
     }
 
+
+    /// `$PROFILE` is the file the running PowerShell reads: the 5.1
+    /// profile in Windows PowerShell, and the redirected Documents folder
+    /// when there is one. The step dot-sources the file runex wrote.
+    #[test]
+    fn the_pwsh_reload_step_dot_sources_the_file_runex_wrote() {
+        let msg = next_steps_message(
+            Shell::Pwsh,
+            Some(std::path::Path::new(r"C:\Users\o'neil\Documents\PowerShell\Microsoft.PowerShell_profile.ps1")),
+        );
+        assert!(
+            msg.contains(r"`. 'C:\Users\o''neil\Documents\PowerShell\Microsoft.PowerShell_profile.ps1'`"),
+            "{msg}"
+        );
+        assert!(!msg.contains("$PROFILE"), "{msg}");
+    }
+
     /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
     /// it has to give the step init prints for the other shells too.
     #[test]
