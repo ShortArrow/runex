@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
+  U+2029 from printed values, causing affected `when_command_exists`
+  names to miss the cache and be looked up again.
+
 ### Fixed
 
 - `runex add` names the rule it refuses by the number it would get,
@@ -60,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lines. `runex init` does not rewrite a profile line it wrote before; to
   repair one, delete the `# runex-init` line and the line after it from
   the pwsh profile, then run `runex init pwsh` again.
+- Fixed `runex precache --shell pwsh` to double curly single quotes
+  U+2018, U+2019, U+201A, and U+201B in printed values, matching ASCII
+  quote escaping and preventing syntax errors for such command names in
+  `when_command_exists`.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a

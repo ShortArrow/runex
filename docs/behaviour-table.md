@@ -160,7 +160,7 @@ No cell differs from a documented Then.
 | D-21 | cache with older schema version | `doctor` | WARN `integration:<shell>:cache`, run `runex init` | CR:570, design.md:16 | tests/cli_integration.rs::given_a_cache_of_an_older_schema_when_doctor_runs_then_it_warns_to_rerun_init | matches ("version 2 but this runex expects version 3") |
 | D-22 | no cache | `doctor` | OK row naming `runex init <shell>` | CR:569 | src/infra/integration_check.rs::skipped_when_cache_does_not_exist | matches |
 | D-23 | clink lua differs from current output | `doctor` | WARN `integration:clink: outdated` | CR:572, SU:216 | src/infra/integration_check.rs::clink_lua_drift_returns_outdated | matches |
-| D-24 | any state | `doctor` | never edits a file | SU:79, SU:208 | tests/cli_integration.rs::given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes (redirected home only) | matches |
+| D-24 | any state | `doctor` | never edits a file | SU:81, SU:208 | tests/cli_integration.rs::given_a_config_and_stale_caches_when_doctor_runs_then_no_file_changes (redirected home only) | matches |
 | D-25 | shell alias equals an abbr key | `doctor` (aliases on) | WARN about collision | CHANGELOG ~92 | src/app/shell_alias_conflicts.rs::collect_shell_alias_conflicts_reports_pwsh_and_bash | not probed (spawns shells) |
 | D-26 | same | `doctor --no-shell-aliases` | alias checks skipped, no shells spawned | PRD:119 | tests/cli_integration.rs::doctor_no_shell_aliases_skips_external_shells | matches (no alias rows) |
 | D-27 | valid config | `doctor --json` | JSON array of {name,status,detail} | RM:127, PRD:144 | tests/cli_integration.rs::doctor_json_is_valid_json_array, tests/cli_integration.rs::json_doctor_contract_pins_name_and_status_enum | matches |
