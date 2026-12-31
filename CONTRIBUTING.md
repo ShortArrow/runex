@@ -135,6 +135,12 @@ visible as a one-line commit reviewable like any other change.
 - Helper functions (`test_config`, `abbr`, …) live at the `mod tests` level so all sub-mods can access them via `use super::*`.
 - Each test function tests exactly one behaviour. Name it after what it asserts, not how it does it (`read_rc_content_returns_empty_for_oversized_file`, not `test_size_limit`).
 - Do not mock subsystems that can be exercised cheaply (filesystem via `tempfile`, subprocess via a fake binary). Integration-level tests that touch real syscalls are preferred over unit tests with mocks.
+- The `cli_surface` module in `runex/src/main.rs` checks that every subcommand and argument has help text.
+- It checks that each command line in fenced blocks of `README.md`, `runex/README.md` and Markdown files directly in `docs/` uses existing subcommands and flags and includes required arguments. It reads only lines that start with `runex`, after an optional `$` or `>` prompt, in triple-backtick blocks not marked `text`. It does not check shell names or the values that replace `<placeholders>`. It does not check words in square brackets, `$(...)` calls or text after pipes, redirects, semicolons, `&&`, descriptions, or comments. It parses commands without running them.
+- Every `toml` code block in `README.md` and in Markdown files directly in `docs/` is a working example. Unless the block is marked as below, `runex doctor --strict` reports no warning or error that comes from the config alone, and `runex export` succeeds for every shell unless the example is meant not to load.
+- An example that is meant to warn or fail has the comment `<!-- example: expect abbr[1].self_loop -->` directly above its block. It names each expected check with names separated by spaces. An example that is meant not to load names `config_parse`. The example produces every check it names.
+- A block without a `version` line is tested as if it began with `version = 1`.
+- `runex/tests/docs_examples.rs` checks these rules. It ignores results that depend on the machine, such as installed commands, shell startup files, shell aliases and the Windows-only Git Bash regex warning.
 
 ### Functional programming
 

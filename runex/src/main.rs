@@ -137,6 +137,7 @@ struct Cli {
 enum Commands {
     /// Expand a token to its cast
     Expand {
+        /// The token to expand, as typed before the trigger key
         #[arg(long)]
         token: String,
         /// Print diagnostic output instead of the final expansion
@@ -1221,4 +1222,170 @@ mod tests {
         }
     }
 
+    /// The command-line surface users read about: every argument and
+    /// subcommand has help text, and every `runex ...` line a document
+    /// shows in a code block parses.
+    mod cli_surface {
+        use super::*;
+        use clap::CommandFactory;
+
+        fn missing_help(cmd: &clap::Command, path: &str, out: &mut Vec<String>) {
+            for arg in cmd.get_arguments() {
+                let id = arg.get_id().as_str();
+                if id == "help" || id == "version" {
+                    continue;
+                }
+                if arg.get_help().is_none_or(|h| h.to_string().trim().is_empty()) {
+                    let name = arg.get_long().map_or_else(|| id.to_string(), |l| format!("--{l}"));
+                    out.push(format!("{path} {name}"));
+                }
+            }
+            for sub in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+                let sub_path = format!("{path} {}", sub.get_name());
+                if sub.get_about().is_none_or(|a| a.to_string().trim().is_empty()) {
+                    out.push(format!("{sub_path} (no about)"));
+                }
+                missing_help(sub, &sub_path, out);
+            }
+        }
+
+        #[test]
+        fn every_argument_and_subcommand_has_help() {
+            let mut missing = Vec::new();
+            missing_help(&Cli::command(), "runex", &mut missing);
+            assert!(missing.is_empty(), "no help text for:\n{}", missing.join("\n"));
+        }
+
+        /// `README.md`, `runex/README.md` and every Markdown file directly
+        /// in `docs/`, as paths from the repository root.
+        fn documents(root: &std::path::Path) -> Vec<String> {
+            let mut docs = vec!["README.md".to_string(), "runex/README.md".to_string()];
+            for entry in std::fs::read_dir(root.join("docs")).unwrap() {
+                let name = entry.unwrap().file_name().into_string().unwrap();
+                if name.ends_with(".md") {
+                    docs.push(format!("docs/{name}"));
+                }
+            }
+            docs.sort();
+            docs
+        }
+
+        /// Whether `rest`, the text from an unquoted position of a
+        /// documented line on, is past the command: a shell operator, a
+        /// redirect, a comment, or a description column.
+        fn command_ends(rest: &str) -> bool {
+            ["|", ";", "&&", ">", "2>", " # ", "   "].iter().any(|end| rest.starts_with(end))
+        }
+
+        /// The words of a documented command line: the prompt and what
+        /// follows the command removed, placeholders filled in.
+        fn command_words(line: &str) -> Option<Vec<String>> {
+            let line = line.trim().trim_start_matches("$ ").trim_start_matches("> ");
+            if !line.starts_with("runex ") && line != "runex" {
+                return None;
+            }
+            let placeholder = regex_lite::Regex::new(r"<[^>]+>").unwrap();
+            let line = placeholder.replace_all(line, "1");
+            let mut words = Vec::new();
+            let mut current = String::new();
+            let mut quoted = false;
+            let mut quote: Option<char> = None;
+            // The added space ends the last word.
+            let line = format!("{line} ");
+            for (i, c) in line.char_indices() {
+                match (quote, c) {
+                    (Some(q), c) if c == q => quote = None,
+                    (Some(_), c) => current.push(c),
+                    (None, '"' | '\'') => (quote, quoted) = (Some(c), true),
+                    (None, c) => {
+                        let ends = command_ends(&line[i..]);
+                        if ends || c.is_whitespace() {
+                            // `[shell]` marks an optional argument; the
+                            // line parses without it.
+                            let optional = !quoted && current.starts_with('[') && current.ends_with(']');
+                            if (quoted || !current.is_empty()) && !optional {
+                                words.push(std::mem::take(&mut current));
+                            }
+                            current.clear();
+                            quoted = false;
+                        } else {
+                            current.push(c);
+                        }
+                        if ends {
+                            break;
+                        }
+                    }
+                }
+            }
+            Some(words)
+        }
+
+        #[test]
+        fn every_documented_command_line_parses() {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+            let mut problems = Vec::new();
+            for doc in documents(root) {
+                let src = std::fs::read_to_string(root.join(&doc)).unwrap();
+                // `Some(true)` inside a code block, `Some(false)` inside
+                // a `text` block, which holds a diagram, not commands.
+                let mut block: Option<bool> = None;
+                for (i, line) in src.lines().enumerate() {
+                    let t = line.trim_start();
+                    if let Some(info) = t.strip_prefix("```") {
+                        block = match block {
+                            None => Some(info.trim() != "text"),
+                            Some(_) => None,
+                        };
+                        continue;
+                    }
+                    let Some(words) = (block == Some(true)).then(|| command_words(line)).flatten() else {
+                        continue;
+                    };
+                    if let Err(e) = Cli::try_parse_from(&words)
+                        && !matches!(e.kind(), clap::error::ErrorKind::DisplayHelp)
+                    {
+                        let first = e.to_string().lines().next().unwrap_or("").to_string();
+                        problems.push(format!("{doc}:{}: `{}`: {first}", i + 1, words.join(" ")));
+                    }
+                }
+            }
+            assert!(problems.is_empty(), "documented commands that do not parse:\n{}", problems.join("\n"));
+        }
+
+        #[test]
+        fn command_words_drop_what_is_not_the_command() {
+            assert_eq!(
+                command_words("$ runex add gst \"git status\"   # add a rule"),
+                Some(vec!["runex".into(), "add".into(), "gst".into(), "git status".into()])
+            );
+            assert_eq!(
+                command_words("runex init [shell]               Create config"),
+                Some(vec!["runex".into(), "init".into()])
+            );
+            assert_eq!(
+                command_words("runex expand --token <token> | less"),
+                Some(vec!["runex".into(), "expand".into(), "--token".into(), "1".into()])
+            );
+            assert_eq!(command_words("eval \"$(runex export bash)\""), None);
+        }
+
+        #[test]
+        fn command_words_keep_what_is_quoted() {
+            assert_eq!(
+                command_words("runex add gl \"git log | head\" --when git 2> err"),
+                Some(vec![
+                    "runex".into(),
+                    "add".into(),
+                    "gl".into(),
+                    "git log | head".into(),
+                    "--when".into(),
+                    "git".into()
+                ])
+            );
+            assert_eq!(
+                command_words("runex add x '[a]   # b'"),
+                Some(vec!["runex".into(), "add".into(), "x".into(), "[a]   # b".into()])
+            );
+        }
+    }
 }
