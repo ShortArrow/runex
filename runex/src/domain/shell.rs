@@ -405,6 +405,16 @@ mod tests {
         assert!(!s.contains('\0'), "bash_quote_string must drop NUL: {s:?}");
     }
 
+
+    /// PowerShell ends a single-quoted literal at U+2018, U+2019, U+201A
+    /// and U+201B as well as at `'`; doubling any of them keeps it.
+    #[test]
+    fn pwsh_quote_string_doubles_every_single_quote_character() {
+        for q in ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+            assert_eq!(pwsh_quote_string(&format!("o{q}neil")), format!("'o{q}{q}neil'"));
+        }
+    }
+
     #[test]
     fn pwsh_quote_string_drops_newline() {
         let s = pwsh_quote_string("run\nex");
