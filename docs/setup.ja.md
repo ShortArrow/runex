@@ -157,6 +157,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 `AllSigned` の環境で `Documents\PowerShell\Modules` にある新しい PSReadLine が読み込まれると、起動のたびに「信頼されていない発行元のソフトウェアを実行しますか」と聞かれます。一度 `[A] Always run` を選ぶか、そのディレクトリを `$env:PSModulePath` から外して同梱の PSReadLine を読み込ませてください。
 
+**PowerShell 用のパスは引用符で囲まれます。** runex はパスをシングルクォートで囲み、`'` と曲線形のシングルクォート文字 U+2018、U+2019、U+201A、U+201B を 2 つ重ねて書くため、PowerShell 7 では `o’neil` のような名前も正しく扱えます。これは `runex init pwsh` が追記するプロファイル行のキャッシュパスと、PowerShell 連携スクリプトの runex バイナリパスに適用されます。Windows PowerShell 5.1 はバイトオーダーマークのない UTF-8 ファイルをシステムのコードページで読み込みます。runex は連携スクリプトをバイトオーダーマークなしで書き込むため、そのコードページが UTF-8 でない限り、非 ASCII 文字を含むパスが別のパスとして読み込まれたり、スクリプトの解析が停止したりする可能性があります。
+
 ### Nushell
 
 ```nu
