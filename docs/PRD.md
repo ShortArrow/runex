@@ -139,9 +139,9 @@ runex version                            show version and build commit
 Global flags (accepted by every subcommand):
 
 ```
---config <path>      override config file path (overrides RUNEX_CONFIG)
---path-prepend <dir> prepend directory to PATH for command existence checks
---json               JSON output (supported by: list, doctor, version, expand, which, timings, config where)
+--config <path>        override config file path (overrides RUNEX_CONFIG)
+--path-prepend <dir>   prepend directory to PATH for command existence checks
+--json                 JSON output (supported by: list, doctor, version, expand, which, timings, config where)
 ```
 
 `runex hook` and `runex paste-clipboard` are hidden subcommands called by the shell integration, not by users.
