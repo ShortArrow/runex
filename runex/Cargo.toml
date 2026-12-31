@@ -66,3 +66,10 @@ serial_test = "3.5.0"
 # gate the dependency to unix targets to keep Windows builds lean.
 [target.'cfg(unix)'.dev-dependencies]
 expectrl = "0.7.1"
+
+# Pseudo-console for the clink keystroke test
+# (`runex/tests/clink_pty_integration.rs`), which only needs to start
+# cmd.exe and write keys. expectrl already pulls this crate into
+# Cargo.lock for its own Windows backend.
+[target.'cfg(windows)'.dev-dependencies]
+conpty = "0.5.1"

@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In clink, pressing Space on a line with a non-ASCII character before the
+  cursor put the cursor in the wrong place. It could land in the middle of
+  a character, so the next typed text broke that character. Typing
+  `echo あ gst` gave a damaged line. With the cursor inside the line, the
+  space itself could go in the wrong place. runex read and wrote clink's
+  cursor as a character count, while clink counts bytes. Lines containing
+  only ASCII were unaffected. The clink script needs no new
+  `runex init clink`.
 - `runex add` names the rule it refuses by the number it would get,
   counted from 1: `runex add "" x` on a config with one rule says
   `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever

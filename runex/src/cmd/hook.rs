@@ -35,8 +35,8 @@ pub(crate) fn handle(
     let shell = Shell::from_str(shell_str).map_err(|e| format!("{}", e))?;
 
     // Shells pass `--cursor` in their own unit: pwsh uses UTF-16 code
-    // units (.NET / PSReadLine native), every other shell uses a char
-    // (Unicode scalar value) count. The domain layer expects a byte
+    // units (.NET / PSReadLine native), clink uses UTF-8 bytes, every
+    // other shell uses a char (Unicode scalar value) count. The domain layer expects a byte
     // offset. Convert once here at the cmd/app boundary so every
     // downstream path sees a consistent byte cursor (issue #6).
     let cursor = crate::app::hook::shell_cursor_to_byte(shell, line, cursor);

@@ -276,9 +276,9 @@ enum Commands {
         #[arg(long, value_name = "HEX", group = "buffer")]
         line_hex: Option<String>,
         /// Current cursor position. Shells pass this in their own native
-        /// unit: bash, zsh, clink, and nu count Unicode scalar values
+        /// unit: bash, zsh, and nu count Unicode scalar values
         /// (= chars); pwsh counts UTF-16 code units (its PSReadLine /
-        /// .NET native unit). `cmd::hook` converts to a byte offset
+        /// .NET native unit); clink counts UTF-8 bytes. `cmd::hook` converts to a byte offset
         /// via `app::hook::shell_cursor_to_byte` before handing the
         /// value to the domain layer (issue #6).
         #[arg(long)]
