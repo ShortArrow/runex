@@ -244,6 +244,12 @@ mod tests {
         );
     }
 
+    #[test]
+    fn integration_line_pwsh_doubles_a_curly_single_quote_in_path() {
+        let line = integration_line(Shell::Pwsh, "C:\\Users\\o\u{2019}neil\\integration.ps1");
+        assert!(line.contains("o\u{2019}\u{2019}neil"), "{line}");
+    }
+
     /// Nu single-quoted literals don't interpret `"` so a path
     /// containing a double quote needs no special escaping — the
     /// `"` ends up verbatim inside the single-quoted string.

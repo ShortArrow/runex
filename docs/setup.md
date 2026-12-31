@@ -157,6 +157,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 Under `AllSigned`, a newer PSReadLine picked up from `Documents\PowerShell\Modules` prompts "Do you want to run software from this untrusted publisher?" at every start. Choose `[A] Always run` once, or remove that directory from `$env:PSModulePath` so the bundled PSReadLine loads.
 
+**Paths are quoted for PowerShell.** runex encloses paths in single quotes and doubles `'` and the curly quotes U+2018, U+2019, U+201A, and U+201B, so names such as `o’neil` work correctly in PowerShell 7. This applies to the cache path in the profile line that `runex init pwsh` appends and the runex binary path in the PowerShell integration script. Windows PowerShell 5.1 reads a UTF-8 file that has no byte order mark in the system code page; runex writes its integration script without one; so, unless that code page is UTF-8, a path with a non-ASCII character can be read as a different path or can stop the script from parsing.
+
 ### Nushell
 
 ```nu

@@ -984,6 +984,12 @@ mod tests {
     }
 
     #[test]
+    fn bin_curly_single_quote_is_doubled_in_pwsh() {
+        let s = export_script(Shell::Pwsh, "C:\\Users\\o\u{2019}neil\\runex.exe", None);
+        assert!(s.contains("'C:\\Users\\o\u{2019}\u{2019}neil\\runex.exe'"), "{s}");
+    }
+
+    #[test]
     fn bin_single_quote_is_escaped_in_pwsh() {
         let s = export_script(Shell::Pwsh, "run'ex", None);
         assert!(s.contains("'run''ex'"), "pwsh: single quote must be doubled");
