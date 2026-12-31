@@ -25,7 +25,7 @@ Next steps:
 
 シェル名を省略すると、`$SHELL` のファイル名からシェルを判定します。末尾の `.exe` は無視するので、Git Bash は bash と判定されます。`$SHELL` が対応するシェルを指さず、`PSModulePath` があるときは pwsh を選びます。Git Bash の中から起動した pwsh は `$SHELL` を引き継ぐので、そこではシェル名を指定してください（`runex init pwsh`）。`runex init <shell>` で `bash`、`zsh`、`pwsh`、`clink`、`nu` のいずれかを直接指定できます。`-y` を付けると、すべての確認に yes と答えます。
 
-実行後は新しいシェルを開いてください。rc ファイルはシェル起動時に読まれるので、実行したセッションには反映されません。
+実行後は新しいシェルを開いてください。rc ファイルはシェル起動時に読まれるので、実行したセッションには反映されません。すぐに runex を使い始めるには、シェルに応じて `runex init` が表示する再読み込み手順を実行します。bash と zsh では `exec $SHELL` または `source` の行、PowerShell ではプロファイルのパスを含むドットソースの行、nushell では `exec nu`、Clink では新しい cmd ウィンドウを開きます。あるシェルの手順を示すクイックスタートでは、他のシェルの手順も示すか案内します。
 
 ## `runex init` が書くファイル
 
@@ -147,7 +147,7 @@ runex init pwsh
 
 **PSReadLine が読み込まれている必要があります。** 連携スクリプトは `Set-PSReadLineKeyHandler` でキーハンドラを登録します。PowerShell 7 と Windows PowerShell 5.1 はどちらも PSReadLine を同梱しており、連携スクリプトは両者を同じに扱います。`Get-Module PSReadLine | Format-List Name,Version,Path` で、読み込み済みかどうかと読み込み元を確認できます。
 
-**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。5.1 では `$PROFILE` が 5.1 のファイルを指すので、`runex init pwsh` が表示する `. $PROFILE` は、runex が書いたファイルではなくそのファイルを読み込み直します。
+**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。`runex init pwsh` が表示する再読み込み手順では、runex が書き込んだ 7 のプロファイルを dot-source します。5.1 では、ブロックを写したあと `. $PROFILE` を実行してください。`runex init pwsh` が出力するドットソース行では、プロファイルパスを単一引用符で囲み、パス内の ASCII の `'` と U+2018、U+2019、U+201A、U+201B の曲線引用符を含むすべての単一引用符文字を2回ずつ書きます。この行は現在の PowerShell セッションにのみ runex を読み込みます。新しいセッションで runex を読み込むには、上記のプロファイル場所に関する注記のとおり、そのセッションが読み込むプロファイルにブロックを置く必要があります。
 
 **Windows PowerShell 5.1 では、dot-source を許す実行ポリシーが必要です。** 既定の `Restricted` は `.ps1` のキャッシュファイルを拒否するので、プロファイルの行が何もしません。次のコマンドで許可します。
 
@@ -156,6 +156,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 `AllSigned` の環境で `Documents\PowerShell\Modules` にある新しい PSReadLine が読み込まれると、起動のたびに「信頼されていない発行元のソフトウェアを実行しますか」と聞かれます。一度 `[A] Always run` を選ぶか、そのディレクトリを `$env:PSModulePath` から外して同梱の PSReadLine を読み込ませてください。
+
+**PowerShell 用のパスは引用符で囲まれます。** runex はパスをシングルクォートで囲み、`'` と曲線形のシングルクォート文字 U+2018、U+2019、U+201A、U+201B を 2 つ重ねて書くため、PowerShell 7 では `o’neil` のような名前も正しく扱えます。これは `runex init pwsh` が追記するプロファイル行のキャッシュパスと、PowerShell 連携スクリプトの runex バイナリパスに適用されます。Windows PowerShell 5.1 はバイトオーダーマークのない UTF-8 ファイルをシステムのコードページで読み込みます。runex は連携スクリプトをバイトオーダーマークなしで書き込むため、そのコードページが UTF-8 でない限り、非 ASCII 文字を含むパスが別のパスとして読み込まれたり、スクリプトの解析が停止したりする可能性があります。
 
 ### Nushell
 
@@ -177,22 +179,22 @@ clink は cmd.exe のコマンドラインを通して runex を呼びます。c
 
 ## `runex doctor` で確認する
 
-`runex doctor` は設定を検証し、`when_command_exists` に書いたコマンドをすべて解決し、各シェルの連携状態を調べます。
+`runex doctor` は設定を検証し、`when_command_exists` に書いたコマンドをすべて解決し、各シェルの連携状態を調べます。以下のサンプルは、`runex init bash` を実行済みで、runex の行がない PowerShell プロファイルが存在し、`~/.zshrc`、nushell の `env.nu`、clink のスクリプトは存在せず、`lsd` を必要とする 1 つのルールには `lsd` がインストールされているホームフォルダーで、`XDG_*`、`RUNEX_*` の環境変数がいずれも設定されていない場合に、この手引きと同じ版の runex が Linux 上で出力する内容を、色コードを除き、ホームフォルダーを ~ として示したものです：
 
 ```
 $ runex doctor
-[OK]  config_file: found: ~/.config/runex/config.toml
-[OK]  config_parse: config loaded successfully
-[OK]  integration:bash: marker found in ~/.bashrc
-[OK]  integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
+[OK]    config_file: found: ~/.config/runex/config.toml
+[OK]    config_parse: config loaded successfully
+[OK]    integration:bash: marker found in ~/.bashrc
+[OK]    integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
 [WARN]  integration:pwsh: marker missing in ~/.config/powershell/Microsoft.PowerShell_profile.ps1 — run `runex init pwsh`
-[OK]  integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
-[OK]  integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
-[OK]  integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
-[OK]  integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
-[OK]  integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
-[OK]  integration:clink: no clink integration found — assuming clink is not in use
-[OK]  command:lsd: 'lsd' found (required by 'ls')
+[OK]    integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
+[OK]    integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
+[OK]    integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
+[OK]    integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
+[OK]    integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
+[OK]    integration:clink: no clink integration found — assuming clink is not in use
+[OK]    command:lsd: 'lsd' found (required by 'ls')
 ```
 
 セットアップに関係する行は次のとおりです。

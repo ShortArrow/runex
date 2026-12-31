@@ -83,7 +83,10 @@ pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>
             None => "Reload your shell: `exec $SHELL`".to_string(),
         },
         Shell::Pwsh => match rc_path {
-            Some(p) => format!("Reload your profile: `. $PROFILE` (resolves to {})", p.display()),
+            Some(p) => format!(
+                "Reload your profile: `. {}`",
+                crate::domain::shell::pwsh_quote_string(&p.display().to_string())
+            ),
             None => "Reload your profile: `. $PROFILE`".to_string(),
         },
         Shell::Nu => "Reload nushell: open a new shell (or run `exec nu`)".to_string(),
@@ -195,24 +198,82 @@ mod tests {
         }
     }
 
+    /// `$PROFILE` is the file the running PowerShell reads: the 5.1
+    /// profile in Windows PowerShell, and the redirected Documents folder
+    /// when there is one. The step dot-sources the file runex wrote.
     #[test]
-    fn next_steps_for_pwsh_mentions_dot_profile() {
+    fn the_pwsh_reload_step_dot_sources_the_file_runex_wrote() {
         let msg = next_steps_message(
             Shell::Pwsh,
-            Some(std::path::Path::new("/u/Microsoft.PowerShell_profile.ps1")),
+            Some(std::path::Path::new(r"C:\Users\o'neil\Documents\PowerShell\Microsoft.PowerShell_profile.ps1")),
         );
-        assert!(msg.contains("$PROFILE") || msg.contains(". /"),
-            "pwsh next_steps must explain reload: {msg}");
+        assert!(
+            msg.contains(r"`. 'C:\Users\o''neil\Documents\PowerShell\Microsoft.PowerShell_profile.ps1'`"),
+            "{msg}"
+        );
+        assert!(!msg.contains("$PROFILE"), "{msg}");
+    }
+
+    /// Runs the reload command init prints for a profile whose path holds
+    /// a space and both kinds of single quote, in the PowerShell `host`,
+    /// and returns what the profile left behind.
+    fn output_of_the_printed_pwsh_reload_step(host: &str) -> Option<String> {
+        if which::which(host).is_err() {
+            assert!(std::env::var_os("CI").is_none(), "CI has no {host}");
+            return None;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("o'neil o\u{2019}neil");
+        std::fs::create_dir(&folder).unwrap();
+        let profile = folder.join("profile.ps1");
+        std::fs::write(&profile, "$loaded = 'profile ran'\n").unwrap();
+
+        let msg = next_steps_message(Shell::Pwsh, Some(&profile));
+        let command = msg
+            .lines()
+            .find_map(|l| l.split_once("Reload your profile: `")?.1.strip_suffix('`'))
+            .unwrap_or_else(|| panic!("no reload command in {msg}"));
+        let output = std::process::Command::new(host)
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"])
+            .args(["-Command", &format!("{command}; $loaded")])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{host} refused {command}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    #[test]
+    #[cfg_attr(windows, serial_test::serial(env_path))]
+    fn the_printed_pwsh_reload_step_runs_the_profile() {
+        if let Some(out) = output_of_the_printed_pwsh_reload_step("pwsh") {
+            assert_eq!(out, "profile ran");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[serial_test::serial(env_path)]
+    fn the_printed_pwsh_reload_step_runs_the_profile_in_windows_powershell_51() {
+        if let Some(out) = output_of_the_printed_pwsh_reload_step("powershell") {
+            assert_eq!(out, "profile ran");
+        }
     }
 
     /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
-    /// it has to give the step init prints for the other shells too.
+    /// it has to give the step init prints for the other shells too;
+    /// for PowerShell 7 that step names the profile file init wrote, so
+    /// a quickstart must not stand `. $PROFILE` in for it.
     #[test]
     fn quickstarts_give_the_reload_step_of_every_shell() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let pwsh = next_steps_message(Shell::Pwsh, None);
+        let profile = std::path::Path::new(r"C:\Users\u\Documents\PowerShell\Microsoft.PowerShell_profile.ps1");
+        let pwsh = next_steps_message(Shell::Pwsh, Some(profile));
         let nu = next_steps_message(Shell::Nu, None);
-        assert!(pwsh.contains("`. $PROFILE`") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
+        assert!(!pwsh.contains("$PROFILE") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
 
         for quickstart in ["README.md", "docs/README.ja.md", "runex/README.md"] {
             let text = std::fs::read_to_string(root.join(quickstart))
@@ -220,11 +281,15 @@ mod tests {
             assert!(text.contains("exec $SHELL"), "{quickstart} no longer shows the bash step");
             let other_shells = text
                 .lines()
-                .find(|l| l.contains("`. $PROFILE`"))
-                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `. $PROFILE`"));
-            for step in ["`exec nu`", "Clink"] {
+                .find(|l| l.contains("`exec nu`"))
+                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `exec nu`"));
+            for step in ["Clink", "PowerShell 7", "`runex init`"] {
                 assert!(other_shells.contains(step), "{quickstart}: {other_shells:?} lacks {step}");
             }
+            assert!(
+                !other_shells.contains("$PROFILE"),
+                "{quickstart}: {other_shells:?} gives `. $PROFILE`, not the step init prints"
+            );
         }
     }
 

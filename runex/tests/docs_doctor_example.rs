@@ -1,9 +1,10 @@
-//! The `runex doctor` sample in docs/setup.md is rebuilt from the binary.
+//! The `runex doctor` sample in the setup guide, English and Japanese, is
+//! rebuilt from the binary.
 //!
 //! The sample shows one particular home directory: bash set up by
 //! `runex init bash`, a pwsh profile that exists without the runex lines,
 //! zsh and nu absent, and one rule that needs `lsd`. The test builds that
-//! home, runs `runex doctor`, and compares the rows with the document.
+//! home, runs `runex doctor`, and compares the rows with each guide.
 //!
 //! Linux only: the paths in the sample are the Linux ones.
 #![cfg(target_os = "linux")]
@@ -29,8 +30,16 @@ fn runex(home: &Path, args: &[&str]) -> String {
         .env_remove("XDG_CACHE_HOME")
         .env_remove("RUNEX_CONFIG")
         .env_remove("PSModulePath")
+        .env_remove("RUNEX_CLINK_LUA_PATH")
+        .env_remove("LOCALAPPDATA")
+        .env_remove("BASH_ENV")
         .output()
         .expect("runex runs");
+    assert!(
+        out.status.success(),
+        "runex {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -51,10 +60,10 @@ fn without_ansi(text: &str) -> String {
     plain
 }
 
-/// The lines of the code block in docs/setup.md that starts with `$ runex doctor`.
-fn documented_rows() -> Vec<String> {
-    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/setup.md");
-    let text = fs::read_to_string(&doc).expect("docs/setup.md is readable");
+/// The lines of the code block in `guide` that starts with `$ runex doctor`.
+fn documented_rows(guide: &str) -> Vec<String> {
+    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(guide);
+    let text = fs::read_to_string(&doc).unwrap_or_else(|e| panic!("read {guide}: {e}"));
     let rows: Vec<String> = text
         .lines()
         .skip_while(|l| l.trim() != "$ runex doctor")
@@ -62,7 +71,7 @@ fn documented_rows() -> Vec<String> {
         .take_while(|l| l.trim() != "```")
         .map(|l| l.trim_end().to_string())
         .collect();
-    assert!(!rows.is_empty(), "docs/setup.md has no `$ runex doctor` sample");
+    assert!(!rows.is_empty(), "{guide} has no `$ runex doctor` sample");
     rows
 }
 
@@ -93,12 +102,14 @@ fn the_doctor_sample_in_the_setup_guide_is_what_doctor_prints() {
     let printed = without_ansi(&runex(home, &["doctor"])).replace(&home.display().to_string(), "~");
     let printed: Vec<String> = printed.lines().map(|l| l.trim_end().to_string()).collect();
 
-    let documented = documented_rows();
-    assert!(
-        printed == documented,
-        "docs/setup.md shows another `runex doctor` output than the binary prints for the home \
-         it describes.\n\nprinted:\n{}\n\ndocumented:\n{}",
-        printed.join("\n"),
-        documented.join("\n")
-    );
+    for guide in ["docs/setup.md", "docs/setup.ja.md"] {
+        let documented = documented_rows(guide);
+        assert!(
+            printed == documented,
+            "{guide} shows another `runex doctor` output than the binary prints for the home it \
+             describes.\n\nprinted:\n{}\n\ndocumented:\n{}",
+            printed.join("\n"),
+            documented.join("\n")
+        );
+    }
 }

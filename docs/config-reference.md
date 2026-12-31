@@ -567,7 +567,7 @@ Array indices and rule numbers in the field path are 1-based. The field path is 
 
 Beyond config validation, `doctor` surfaces two categories of
 environment-level checks. Each row's status (`OK` / `WARN`) tells you
-whether action is required.
+whether action is required. In plain (non-`--json`) output, each row begins with `[OK]`, `[WARN]` or `[ERROR]`, padded with spaces on its right to the width of `[ERROR]`, followed by one space, so check names start in one column; colour codes do not count toward that width.
 
 | Check | Status | Meaning |
 |-------|--------|---------|

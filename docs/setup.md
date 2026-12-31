@@ -25,7 +25,7 @@ Next steps:
 
 Without a shell argument, runex takes the shell from the file name in `$SHELL`, ignoring a `.exe` suffix, so Git Bash counts as bash. When `$SHELL` names no supported shell and `PSModulePath` is set, runex picks pwsh. A pwsh started from inside Git Bash inherits `$SHELL`, so name the shell there: `runex init pwsh`. `runex init <shell>` targets one of `bash`, `zsh`, `pwsh`, `clink`, `nu` directly. `-y` answers every prompt with yes.
 
-Open a new shell afterwards. The rc file is read at shell start, so the current session does not pick the integration up.
+Open a new shell afterwards. The rc file is read at shell start, so the current session does not pick the integration up. To start using runex right away, run the reload step that `runex init` prints for your shell: `exec $SHELL` or the `source` line in bash and zsh, the dot-source line with the profile's path in PowerShell, `exec nu` in nushell, or open a new cmd window with Clink. A quickstart showing this for one shell gives or points to the corresponding step for the others.
 
 ## Files `runex init` writes
 
@@ -147,7 +147,7 @@ Pasted text is inserted without expanding mid-paste. The integration reads PSRea
 
 **PSReadLine must be loaded.** The integration registers a key handler with `Set-PSReadLineKeyHandler`. PowerShell 7 and Windows PowerShell 5.1 both ship PSReadLine, and the integration treats them the same. `Get-Module PSReadLine | Format-List Name,Version,Path` shows whether it is loaded and from where.
 
-**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile. In 5.1, `$PROFILE` is the 5.1 file, so the `. $PROFILE` step that `runex init pwsh` prints reloads that file and not the one runex wrote.
+**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile. The reload step that `runex init pwsh` prints dot-sources the file runex wrote, the 7 profile; in 5.1, run `. $PROFILE` after copying the block. The dot-source line printed by `runex init pwsh` encloses the profile path in single quotes and doubles every single-quote character in the path, including ASCII `'` and curly quotes U+2018, U+2019, U+201A, and U+201B. That line loads runex only into the current PowerShell session; a new session loads runex only when the block is in the profile that session reads, as noted above.
 
 **Windows PowerShell 5.1 needs an execution policy that allows dot-sourcing.** The default `Restricted` policy blocks the `.ps1` cache file, so the profile line does nothing. Allow it with:
 
@@ -156,6 +156,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 Under `AllSigned`, a newer PSReadLine picked up from `Documents\PowerShell\Modules` prompts "Do you want to run software from this untrusted publisher?" at every start. Choose `[A] Always run` once, or remove that directory from `$env:PSModulePath` so the bundled PSReadLine loads.
+
+**Paths are quoted for PowerShell.** runex encloses paths in single quotes and doubles `'` and the curly quotes U+2018, U+2019, U+201A, and U+201B, so names such as `o’neil` work correctly in PowerShell 7. This applies to the cache path in the profile line that `runex init pwsh` appends and the runex binary path in the PowerShell integration script. Windows PowerShell 5.1 reads a UTF-8 file that has no byte order mark in the system code page; runex writes its integration script without one; so, unless that code page is UTF-8, a path with a non-ASCII character can be read as a different path or can stop the script from parsing.
 
 ### Nushell
 
@@ -177,22 +179,22 @@ clink reaches runex through a cmd.exe command line, which cannot carry `"`, `%` 
 
 ## Check the result with `runex doctor`
 
-`runex doctor` validates the config, resolves every `when_command_exists` command, and inspects each shell's integration:
+`runex doctor` validates the config, resolves every `when_command_exists` command, and inspects each shell's integration. The sample is what the runex version of this guide prints on Linux, without colour codes and with the home folder written as ~, for a home where `runex init bash` was run, a PowerShell profile exists without the runex lines, no `~/.zshrc`, nushell `env.nu` or clink script exists, the one rule that needs `lsd` has it installed, and none of the `XDG_*`, `RUNEX_*` environment variables is set:
 
 ```
 $ runex doctor
-[OK]  config_file: found: ~/.config/runex/config.toml
-[OK]  config_parse: config loaded successfully
-[OK]  integration:bash: marker found in ~/.bashrc
-[OK]  integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
+[OK]    config_file: found: ~/.config/runex/config.toml
+[OK]    config_parse: config loaded successfully
+[OK]    integration:bash: marker found in ~/.bashrc
+[OK]    integration:zsh: rcfile not found at ~/.zshrc — assuming this shell is not in use
 [WARN]  integration:pwsh: marker missing in ~/.config/powershell/Microsoft.PowerShell_profile.ps1 — run `runex init pwsh`
-[OK]  integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
-[OK]  integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
-[OK]  integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
-[OK]  integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
-[OK]  integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
-[OK]  integration:clink: no clink integration found — assuming clink is not in use
-[OK]  command:lsd: 'lsd' found (required by 'ls')
+[OK]    integration:nu: rcfile not found at ~/.config/nushell/env.nu — assuming this shell is not in use
+[OK]    integration:bash:cache: cache up-to-date at ~/.cache/runex/integration.bash
+[OK]    integration:zsh:cache: no cache at ~/.cache/runex/integration.zsh — run `runex init zsh` to install
+[OK]    integration:pwsh:cache: no cache at ~/.cache/runex/integration.ps1 — run `runex init pwsh` to install
+[OK]    integration:nu:cache: no cache at ~/.cache/runex/integration.nu — run `runex init nu` to install
+[OK]    integration:clink: no clink integration found — assuming clink is not in use
+[OK]    command:lsd: 'lsd' found (required by 'ls')
 ```
 
 The rows that concern setup:

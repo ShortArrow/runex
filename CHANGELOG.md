@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
+  U+2029 from printed values, causing affected `when_command_exists`
+  names to miss the cache and be looked up again.
+
 ### Fixed
 
 - `runex add` names the rule it refuses by the number it would get,
@@ -51,6 +57,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- `runex doctor` pads each status tag to the width of `[ERROR]` followed
+  by one space, so check names start in one column. The colour codes
+  were counted in the width, so no padding was applied.
+- `runex init pwsh` prints a reload step that dot-sources the profile
+  file it wrote, as a quoted path. It used to print `. $PROFILE`,
+  which names a different file in Windows PowerShell 5.1 or when the
+  Documents folder is redirected; that file may not exist.
+- runex doubles the curly single quotes U+2018, U+2019, U+201A and
+  U+201B, as it doubles the ASCII quote, when it writes a path inside a
+  PowerShell single-quoted string: the cache path in the pwsh profile
+  line and the runex binary path in the pwsh integration script.
+  PowerShell ends a single-quoted string at those characters too, so a
+  path containing one, such as a home folder named `o’neil`, broke those
+  lines. `runex init` does not rewrite a profile line it wrote before; to
+  repair one, delete the `# runex-init` line and the line after it from
+  the pwsh profile, then run `runex init pwsh` again.
+- Fixed `runex precache --shell pwsh` to double curly single quotes
+  U+2018, U+2019, U+201A, and U+201B in printed values, matching ASCII
+  quote escaping and preventing syntax errors for such command names in
+  `when_command_exists`.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a
