@@ -65,8 +65,8 @@ pub(crate) const ANSI_RED: &str = "\x1b[31m";
 pub(crate) const ANSI_YELLOW: &str = "\x1b[33m";
 pub(crate) const GIT_COMMIT: Option<&str> = option_env!("RUNEX_GIT_COMMIT");
 
-/// Column width for the check status tag in `doctor` output.
-pub(crate) const CHECK_TAG_WIDTH: usize = 8;
+/// Visible width the `doctor` status tag is padded to: that of `[ERROR]`.
+pub(crate) const CHECK_TAG_WIDTH: usize = "[ERROR]".len();
 
 /// Maximum byte length of the `--bin` argument passed to `export`.
 pub(crate) const MAX_BIN_LEN: usize = 255;
@@ -257,8 +257,8 @@ enum Commands {
     PasteClipboard,
     /// Per-keystroke hook — called by the shell integration wrapper on every
     /// trigger-key press. Returns shell-specific eval text describing the new
-    /// buffer/cursor state. Exit code 2 means "nothing to do; shell may
-    /// insert the literal trigger key".
+    /// buffer/cursor state. When the config cannot be loaded it returns an
+    /// action that inserts a plain space.
     #[command(hide = true, group = clap::ArgGroup::new("buffer").required(true))]
     Hook {
         /// Target shell: bash, zsh, pwsh, clink, nu
@@ -510,10 +510,6 @@ pub(crate) type CmdResult = Result<CmdOutcome, Box<dyn std::error::Error>>;
 
 
 
-/// Per-keystroke hook handler. Writes the shell-specific eval text to stdout
-/// on success. On config-load failure we silently emit nothing and return
-/// exit code 2; the shell wrapper treats that as "insert a literal space"
-/// (so runex never breaks the user's terminal even with a broken config).
 /// Maximum byte length of the `--line` value `runex hook` will
 /// process. The hook runs on every keystroke, so the worst-case cost
 /// of token extraction and is_command_position scanning has to stay
@@ -706,6 +702,30 @@ mod tests {
         let exists = crate::util::path::make_command_exists(Some(dir.path()), None);
         assert!(exists("myfaketool"));
         assert!(!exists("__runex_other_fake__"));
+    }
+
+    #[test]
+    fn make_command_exists_rejects_a_name_with_a_path_separator() {
+        // `sub/tool` exists under the prepend dir, so only the bare-name
+        // check stops `dir.join(cmd)` from finding it.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("sub").join("tool"), b"").unwrap();
+        let mut names = vec!["sub/tool"];
+        #[cfg(windows)]
+        names.push("sub\\tool");
+        #[cfg(not(windows))]
+        for name in ["a\\b", "a:b"] {
+            std::fs::write(dir.path().join(name), b"").unwrap();
+            names.push(name);
+        }
+        let borrowed = crate::util::path::make_command_exists(Some(dir.path()), None);
+        let owned =
+            crate::util::path::make_command_exists_owned(Some(dir.path().to_path_buf()), None);
+        for name in names {
+            assert!(!borrowed(name), "borrowed accepted {name:?}");
+            assert!(!owned(name), "owned accepted {name:?}");
+        }
     }
 
     /// On Windows, child cmd.exe processes spawned by clink's lua `io.popen`
@@ -1202,10 +1222,9 @@ mod tests {
         }
     }
 
-
     /// The command-line surface users read about: every argument and
-    /// subcommand has help text, and every `runex ...` line a user
-    /// document shows in a code block parses.
+    /// subcommand has help text, and every `runex ...` line a document
+    /// shows in a code block parses.
     mod cli_surface {
         use super::*;
         use clap::CommandFactory;
@@ -1234,29 +1253,32 @@ mod tests {
         fn every_argument_and_subcommand_has_help() {
             let mut missing = Vec::new();
             missing_help(&Cli::command(), "runex", &mut missing);
-            assert!(missing.is_empty(), "no help text for:
-{}", missing.join("
-"));
+            assert!(missing.is_empty(), "no help text for:\n{}", missing.join("\n"));
         }
 
-        const USER_DOCS: &[&str] = &[
-            "README.md",
-            "docs/README.ja.md",
-            "runex/README.md",
-            "docs/install.md",
-            "docs/install.ja.md",
-            "docs/setup.md",
-            "docs/setup.ja.md",
-            "docs/recipes.md",
-            "docs/recipes.ja.md",
-            "docs/config-reference.md",
-            "docs/PRD.md",
-            "docs/PRD.ja.md",
-        ];
+        /// `README.md`, `runex/README.md` and every Markdown file directly
+        /// in `docs/`, as paths from the repository root.
+        fn documents(root: &std::path::Path) -> Vec<String> {
+            let mut docs = vec!["README.md".to_string(), "runex/README.md".to_string()];
+            for entry in std::fs::read_dir(root.join("docs")).unwrap() {
+                let name = entry.unwrap().file_name().into_string().unwrap();
+                if name.ends_with(".md") {
+                    docs.push(format!("docs/{name}"));
+                }
+            }
+            docs.sort();
+            docs
+        }
 
-        /// The words of a documented command line: the prompt, a
-        /// description column and a trailing comment removed, cut at
-        /// the first shell operator, placeholders filled in.
+        /// Whether `rest`, the text from an unquoted position of a
+        /// documented line on, is past the command: a shell operator, a
+        /// redirect, a comment, or a description column.
+        fn command_ends(rest: &str) -> bool {
+            ["|", ";", "&&", ">", "2>", " # ", "   "].iter().any(|end| rest.starts_with(end))
+        }
+
+        /// The words of a documented command line: the prompt and what
+        /// follows the command removed, placeholders filled in.
         fn command_words(line: &str) -> Option<Vec<String>> {
             let line = line.trim().trim_start_matches("$ ").trim_start_matches("> ");
             if !line.starts_with("runex ") && line != "runex" {
@@ -1264,30 +1286,37 @@ mod tests {
             }
             let placeholder = regex_lite::Regex::new(r"<[^>]+>").unwrap();
             let line = placeholder.replace_all(line, "1");
-            let cut = regex_lite::Regex::new(r"(\s{3,}\S|\s#\s|\s*(\||;|&&|2?>)).*$").unwrap();
-            let line = cut.replace(&line, "");
             let mut words = Vec::new();
             let mut current = String::new();
+            let mut quoted = false;
             let mut quote: Option<char> = None;
-            for c in line.chars() {
+            // The added space ends the last word.
+            let line = format!("{line} ");
+            for (i, c) in line.char_indices() {
                 match (quote, c) {
                     (Some(q), c) if c == q => quote = None,
                     (Some(_), c) => current.push(c),
-                    (None, '"' | '\'') => quote = Some(c),
-                    (None, c) if c.is_whitespace() => {
-                        if !current.is_empty() {
-                            words.push(std::mem::take(&mut current));
+                    (None, '"' | '\'') => (quote, quoted) = (Some(c), true),
+                    (None, c) => {
+                        let ends = command_ends(&line[i..]);
+                        if ends || c.is_whitespace() {
+                            // `[shell]` marks an optional argument; the
+                            // line parses without it.
+                            let optional = !quoted && current.starts_with('[') && current.ends_with(']');
+                            if (quoted || !current.is_empty()) && !optional {
+                                words.push(std::mem::take(&mut current));
+                            }
+                            current.clear();
+                            quoted = false;
+                        } else {
+                            current.push(c);
+                        }
+                        if ends {
+                            break;
                         }
                     }
-                    (None, c) => current.push(c),
                 }
             }
-            if !current.is_empty() {
-                words.push(current);
-            }
-            // `[shell]` marks an optional argument; the line parses
-            // without it.
-            words.retain(|w| !(w.starts_with('[') && w.ends_with(']')));
             Some(words)
         }
 
@@ -1295,8 +1324,8 @@ mod tests {
         fn every_documented_command_line_parses() {
             let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
             let mut problems = Vec::new();
-            for doc in USER_DOCS {
-                let src = std::fs::read_to_string(root.join(doc)).unwrap();
+            for doc in documents(root) {
+                let src = std::fs::read_to_string(root.join(&doc)).unwrap();
                 // `Some(true)` inside a code block, `Some(false)` inside
                 // a `text` block, which holds a diagram, not commands.
                 let mut block: Option<bool> = None;
@@ -1320,9 +1349,7 @@ mod tests {
                     }
                 }
             }
-            assert!(problems.is_empty(), "documented commands that do not parse:
-{}", problems.join("
-"));
+            assert!(problems.is_empty(), "documented commands that do not parse:\n{}", problems.join("\n"));
         }
 
         #[test]
@@ -1340,6 +1367,25 @@ mod tests {
                 Some(vec!["runex".into(), "expand".into(), "--token".into(), "1".into()])
             );
             assert_eq!(command_words("eval \"$(runex export bash)\""), None);
+        }
+
+        #[test]
+        fn command_words_keep_what_is_quoted() {
+            assert_eq!(
+                command_words("runex add gl \"git log | head\" --when git 2> err"),
+                Some(vec![
+                    "runex".into(),
+                    "add".into(),
+                    "gl".into(),
+                    "git log | head".into(),
+                    "--when".into(),
+                    "git".into()
+                ])
+            );
+            assert_eq!(
+                command_words("runex add x '[a]   # b'"),
+                Some(vec!["runex".into(), "add".into(), "x".into(), "[a]   # b".into()])
+            );
         }
     }
 }
