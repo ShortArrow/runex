@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- `runex init pwsh` prints a reload step that dot-sources the profile
+  file it wrote, as a quoted path. It used to print `. $PROFILE`,
+  which names a different file in Windows PowerShell 5.1 or when the
+  Documents folder is redirected; that file may not exist.
 - runex doubles the curly single quotes U+2018, U+2019, U+201A and
   U+201B, as it doubles the ASCII quote, when it writes a path inside a
   PowerShell single-quoted string: the cache path in the pwsh profile
