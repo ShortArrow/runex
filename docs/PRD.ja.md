@@ -128,9 +128,9 @@ runex version                            バージョンとビルドコミット
 グローバルフラグ（全サブコマンドで使用可能）:
 
 ```
---config <path>      設定ファイルパスを上書きする（RUNEX_CONFIG より優先）
---path-prepend <dir> コマンド存在チェック用に DIR を PATH の先頭に追加する
---json               JSON 形式で出力する（対応: list, doctor, version, expand, which, timings, config where）
+--config <path>        設定ファイルパスを上書きする（RUNEX_CONFIG より優先）
+--path-prepend <dir>   コマンド存在チェック用に DIR を PATH の先頭に追加する
+--json                 JSON 形式で出力する（対応: list, doctor, version, expand, which, timings, config where）
 ```
 
 `runex hook` と `runex paste-clipboard` は非表示のサブコマンドで、シェル連携スクリプトが呼びます。利用者が直接使うものではありません。
