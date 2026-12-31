@@ -147,7 +147,7 @@ runex init pwsh
 
 **PSReadLine が読み込まれている必要があります。** 連携スクリプトは `Set-PSReadLineKeyHandler` でキーハンドラを登録します。PowerShell 7 と Windows PowerShell 5.1 はどちらも PSReadLine を同梱しており、連携スクリプトは両者を同じに扱います。`Get-Module PSReadLine | Format-List Name,Version,Path` で、読み込み済みかどうかと読み込み元を確認できます。
 
-**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。5.1 では `$PROFILE` が 5.1 のファイルを指すので、`runex init pwsh` が表示する `. $PROFILE` は、runex が書いたファイルではなくそのファイルを読み込み直します。
+**プロファイルの場所は PowerShell 7 と 5.1 で異なります。** `runex init pwsh` が追記するのは PowerShell 7 のプロファイル `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` です。Windows PowerShell 5.1 は `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` を読みます。5.1 でも使うなら、7 のプロファイルにある 2 行のブロックを 5.1 のプロファイルに写してください。`runex init pwsh` が表示する再読み込み手順では、runex が書き込んだ 7 のプロファイルを dot-source します。5.1 では、ブロックを写したあと `. $PROFILE` を実行してください。
 
 **Windows PowerShell 5.1 では、dot-source を許す実行ポリシーが必要です。** 既定の `Restricted` は `.ps1` のキャッシュファイルを拒否するので、プロファイルの行が何もしません。次のコマンドで許可します。
 

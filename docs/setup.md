@@ -147,7 +147,7 @@ Pasted text is inserted without expanding mid-paste. The integration reads PSRea
 
 **PSReadLine must be loaded.** The integration registers a key handler with `Set-PSReadLineKeyHandler`. PowerShell 7 and Windows PowerShell 5.1 both ship PSReadLine, and the integration treats them the same. `Get-Module PSReadLine | Format-List Name,Version,Path` shows whether it is loaded and from where.
 
-**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile. In 5.1, `$PROFILE` is the 5.1 file, so the `. $PROFILE` step that `runex init pwsh` prints reloads that file and not the one runex wrote.
+**The profile path differs between PowerShell 7 and 5.1.** `runex init pwsh` appends to the PowerShell 7 profile, `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`. Windows PowerShell 5.1 reads `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` instead. To use runex from 5.1, copy the two-line block from the 7 profile into the 5.1 profile. The reload step that `runex init pwsh` prints dot-sources the file runex wrote, the 7 profile; in 5.1, run `. $PROFILE` after copying the block.
 
 **Windows PowerShell 5.1 needs an execution policy that allows dot-sourcing.** The default `Restricted` policy blocks the `.ps1` cache file, so the profile line does nothing. Allow it with:
 
