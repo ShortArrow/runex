@@ -68,7 +68,7 @@ serial_test = "3.5.0"
 expectrl = "0.7.1"
 
 # Pseudo-console for the clink keystroke test
-# (`runex/tests/clink_pty_integration.rs`), which only needs to start
+# (`runex/tests/clink_conpty.rs`), which only needs to start
 # cmd.exe and write keys. expectrl already pulls this crate into
 # Cargo.lock for its own Windows backend.
 [target.'cfg(windows)'.dev-dependencies]
