@@ -215,13 +215,16 @@ mod tests {
     }
 
     /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
-    /// it has to give the step init prints for the other shells too.
+    /// it has to give the step init prints for the other shells too;
+    /// for PowerShell 7 that step names the profile file init wrote, so
+    /// a quickstart must not stand `. $PROFILE` in for it.
     #[test]
     fn quickstarts_give_the_reload_step_of_every_shell() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let pwsh = next_steps_message(Shell::Pwsh, None);
+        let profile = std::path::Path::new(r"C:\Users\u\Documents\PowerShell\Microsoft.PowerShell_profile.ps1");
+        let pwsh = next_steps_message(Shell::Pwsh, Some(profile));
         let nu = next_steps_message(Shell::Nu, None);
-        assert!(pwsh.contains("`. $PROFILE`") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
+        assert!(!pwsh.contains("$PROFILE") && nu.contains("`exec nu`"), "{pwsh}\n{nu}");
 
         for quickstart in ["README.md", "docs/README.ja.md", "runex/README.md"] {
             let text = std::fs::read_to_string(root.join(quickstart))
@@ -229,11 +232,15 @@ mod tests {
             assert!(text.contains("exec $SHELL"), "{quickstart} no longer shows the bash step");
             let other_shells = text
                 .lines()
-                .find(|l| l.contains("`. $PROFILE`"))
-                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `. $PROFILE`"));
-            for step in ["`exec nu`", "Clink"] {
+                .find(|l| l.contains("`exec nu`"))
+                .unwrap_or_else(|| panic!("{quickstart} shows `exec $SHELL` without `exec nu`"));
+            for step in ["Clink", "PowerShell 7", "`runex init`"] {
                 assert!(other_shells.contains(step), "{quickstart}: {other_shells:?} lacks {step}");
             }
+            assert!(
+                !other_shells.contains("$PROFILE"),
+                "{quickstart}: {other_shells:?} gives `. $PROFILE`, not the step init prints"
+            );
         }
     }
 

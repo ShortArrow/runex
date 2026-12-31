@@ -52,7 +52,7 @@ exec $SHELL                        # 3. fresh shell so the integration loads
 gst<Space>                         # 4. expands to: git status
 ```
 
-Step 3 is for bash and zsh. In PowerShell 7 run `. $PROFILE`, in nushell `exec nu`, and with Clink open a new cmd window. `runex init` prints the step for the shell it set up.
+Step 3 is for bash and zsh. In PowerShell 7, run the profile reload command printed by `runex init`; in nushell run `exec nu`, and with Clink open a new cmd window.
 
 The config written by `runex init` contains one sample rule, `gst` to `git status`. Replace it with your own rules; [docs/recipes.md](docs/recipes.md) has copy-pasteable patterns.
 
