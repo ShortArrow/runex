@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- `runex doctor` pads each status tag to the width of `[ERROR]` followed
+  by one space, so check names start in one column. The colour codes
+  were counted in the width, so no padding was applied.
 - `runex init pwsh` prints a reload step that dot-sources the profile
   file it wrote, as a quoted path. It used to print `. $PROFILE`,
   which names a different file in Windows PowerShell 5.1 or when the
