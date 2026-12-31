@@ -136,7 +136,7 @@ Each external command has a 500 ms timeout. Maximum clipboard size is 1 MiB. Emp
 > **Deprecated since 0.1.12.** This section has no run-time effect.
 > `runex doctor --strict` warns when it is present. Remove the section from your config to silence the warning.
 
-Earlier versions used the shell integration to populate a per-session command-existence cache at rc/profile time. With the move to the [`runex hook`](#how-shell-integration-works) per-keystroke RPC, `when_command_exists` is now evaluated against `which::which` (and the optional `--path-prepend` directory) every time the hook fires; the precache layer is gone and the section's `path_only` field is ignored.
+Earlier versions used the shell integration to populate a per-session command-existence cache at rc/profile time. With the move to the [`runex hook`](#how-shell-integration-works) per-keystroke RPC, `when_command_exists` is now evaluated against `which::which` (and the optional `--path-prepend` directory) every time the hook fires. The section's `path_only` field is read only by `runex precache --list-commands`, which prints nothing when it is `true`; no shell integration calls that mode. One trace of the old layer remains: if the environment holds a `RUNEX_CMD_CACHE_V1` value printed by `runex precache` whose fingerprint (`PATH`, the config's modification time and the shell) still matches, a command that cache recorded as present counts as present without a lookup.
 
 If you previously relied on `path_only = false`'s shell-native detection (cmdlets, aliases, user-defined functions), expect those rules to behave like `path_only = true` did before — only PATH-resolvable binaries match. Re-architecting that detection on top of `runex hook` is tracked separately.
 
@@ -150,8 +150,10 @@ hidden subcommand `runex hook`, passing the current buffer and cursor as
 arguments:
 
 ```
-runex hook --shell <shell> --line=<buffer> --cursor <byte_offset>
+runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
+
+`--cursor` is not a byte offset: its unit depends on `--shell`. runex reads the number from bash, zsh, clink and nu as a count of characters (Unicode scalar values), and the number from pwsh as a count of UTF-16 code units.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.
@@ -206,7 +208,7 @@ Each `[[abbr]]` entry defines one abbreviation rule.
 |---|---|---|---|
 | `key` | string | yes | The short token to match. May contain `{number}` once (see [Numeric repetition](#numeric-repetition-number-placeholder)). |
 | `expand` | string or per-shell table | yes | The full text to expand into. See [per-shell form](#per-shell-form) below. |
-| `when_command_exists` | array of strings or per-shell table | no | Only expand if **all** listed commands resolve via `which` at hook time. |
+| `when_command_exists` | array of strings or per-shell table | no | Only expand if **all** listed commands resolve via `which` at hook time, or are recorded as present in a matching `RUNEX_CMD_CACHE_V1` value from `runex precache` (see [`[precache]`](#precache-deprecated)). |
 | `number` | string | no | Repetition unit for the `{number}` placeholder in `key`/`expand`. See [Numeric repetition](#numeric-repetition-number-placeholder). |
 | `match` | string | no | `"glob"` reads `key` as a `*` / `?` pattern; `"regex"` reads it as a regular expression that must match the whole token. Omit it for an exact or `{number}` key. See [Glob keys](#glob-keys-match--glob) and [Regex keys](#regex-keys-match--regex). |
 
@@ -225,8 +227,10 @@ when_command_exists = ["git"]
 [[abbr]]
 key = "rm"
 expand = { default = "rm -i", pwsh = "Remove-Item" }
-when_command_exists = { default = ["rm"], pwsh = ["Remove-Item"] }
+when_command_exists = { default = ["rm"], pwsh = [] }
 ```
+
+`when_command_exists` looks for a program file of that name on PATH. A PowerShell cmdlet, alias or function is not a file, so a rule that names `Remove-Item` finds nothing and does not expand. Where the expansion is a cmdlet, give that shell an empty list: no condition.
 
 ### Evaluation order
 
@@ -407,6 +411,11 @@ Runex validates each field at config load time and rejects invalid values with a
 | `when_command_exists` — number of entries | 64 |
 | `number` — repetition unit | 32 bytes |
 | `{number}` — captured value | `1..=128` |
+| `[[abbr]]` — number of rules | 10 000 |
+| config file | 10 MiB |
+| command line passed to `runex hook` | 16 KiB |
+
+A config past one of these limits fails to load, with two exceptions. A `{number}` value outside its range matches no rule. The last row is not a config limit: given a longer command line, `runex hook` answers with a plain space and expands nothing.
 
 **Rejected characters** (in `key`, `expand`, and `when_command_exists` entries):
 
@@ -558,7 +567,7 @@ Array indices and rule numbers in the field path are 1-based. The field path is 
 
 Beyond config validation, `doctor` surfaces two categories of
 environment-level checks. Each row's status (`OK` / `WARN`) tells you
-whether action is required.
+whether action is required. In plain (non-`--json`) output, each row begins with `[OK]`, `[WARN]` or `[ERROR]`, padded with spaces on its right to the width of `[ERROR]`, followed by one space, so check names start in one column; colour codes do not count toward that width.
 
 | Check | Status | Meaning |
 |-------|--------|---------|

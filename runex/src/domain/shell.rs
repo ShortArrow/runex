@@ -112,14 +112,18 @@ pub(crate) fn bash_quote_buffer(value: &str) -> String {
 
 /// Quote `token` as a PowerShell single-quoted string.
 ///
-/// Single quotes are escaped as `''`.  ASCII control characters and Unicode
+/// `'` and the four characters PowerShell also reads as a single quote
+/// (U+2018, U+2019, U+201A, U+201B) are doubled.  ASCII control characters and Unicode
 /// line/paragraph separators are dropped: valid executable paths never contain them,
 /// and backtick concatenation (`'a'`n'b'`) risks token-splitting in some PS contexts.
 pub(crate) fn pwsh_quote_string(token: &str) -> String {
     let mut out = String::from("'");
     for ch in token.chars() {
         match ch {
-            '\'' => out.push_str("''"),
+            '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => {
+                out.push(ch);
+                out.push(ch);
+            }
             c if c.is_ascii_control() || is_unicode_line_separator(c) => {}
             _ => out.push(ch),
         }
@@ -403,6 +407,15 @@ mod tests {
     fn bash_quote_string_escapes_nul() {
         let s = bash_quote_string("run\x00ex");
         assert!(!s.contains('\0'), "bash_quote_string must drop NUL: {s:?}");
+    }
+
+    /// PowerShell ends a single-quoted literal at U+2018, U+2019, U+201A
+    /// and U+201B as well as at `'`; doubling any of them keeps it.
+    #[test]
+    fn pwsh_quote_string_doubles_every_single_quote_character() {
+        for q in ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+            assert_eq!(pwsh_quote_string(&format!("o{q}neil")), format!("'o{q}{q}neil'"));
+        }
     }
 
     #[test]

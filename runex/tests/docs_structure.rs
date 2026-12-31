@@ -4,7 +4,8 @@
 //!   heading of the target, using GitHub's slug rules.
 //! - Each English document and its Japanese counterpart (`X.md` /
 //!   `X.ja.md`) have the same heading levels in the same order and the
-//!   same code blocks once comments are removed.
+//!   same code blocks once the parts a translation may rewrite are
+//!   removed (see `code_blocks`).
 //!
 //! External URLs are not fetched; they need the network and change on
 //! their own schedule.
@@ -19,25 +20,25 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Every Markdown file the repository publishes, relative to the root.
+/// Every Markdown file in the top folder, in `runex/`, and anywhere
+/// below `docs/`, relative to the root.
 fn markdown_files() -> Vec<PathBuf> {
     let root = repo_root();
     let mut out = Vec::new();
-    for top in ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "THIRD_PARTY_LICENSES.md"] {
-        out.push(PathBuf::from(top));
+    let mut pending = vec![(root.clone(), false), (root.join("runex"), false), (root.join("docs"), true)];
+    while let Some((dir, recurse)) = pending.pop() {
+        let entries = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("read {}: {e}", dir.display()));
+        for path in entries.map(|e| e.expect("directory entry").path()) {
+            if path.is_dir() {
+                if recurse {
+                    pending.push((path, true));
+                }
+            } else if path.extension().is_some_and(|x| x == "md") {
+                out.push(path.strip_prefix(&root).expect("path is below the root").to_path_buf());
+            }
+        }
     }
-    out.push(PathBuf::from("runex/README.md"));
-    for dir in ["docs", "docs/decisions", "docs/vhs"] {
-        let mut names: Vec<_> = std::fs::read_dir(root.join(dir))
-            .unwrap_or_else(|e| panic!("read {dir}: {e}"))
-            .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "md"))
-            .map(|p| p.strip_prefix(&root).unwrap().to_path_buf())
-            .collect();
-        names.sort();
-        out.extend(names);
-    }
+    out.sort();
     out
 }
 
@@ -190,28 +191,38 @@ fn every_relative_link_and_anchor_resolves() {
     assert!(problems.is_empty(), "broken links:\n{}", problems.join("\n"));
 }
 
-/// English documents and their Japanese counterparts.
-const PAIRS: &[(&str, &str)] = &[
-    ("README.md", "docs/README.ja.md"),
-    ("docs/install.md", "docs/install.ja.md"),
-    ("docs/setup.md", "docs/setup.ja.md"),
-    ("docs/recipes.md", "docs/recipes.ja.md"),
-    ("docs/PRD.md", "docs/PRD.ja.md"),
-    ("docs/prior-art.md", "docs/prior-art.ja.md"),
-];
+/// The English document a Japanese one translates: the same name without
+/// `.ja` in the same directory, or the repository's README.
+fn english_of(ja: &Path) -> PathBuf {
+    if ja == Path::new("docs/README.ja.md") {
+        return PathBuf::from("README.md");
+    }
+    PathBuf::from(ja.to_string_lossy().replace(".ja.md", ".md"))
+}
 
-fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"))
+/// `(English, Japanese)` for every `*.ja.md` the repository publishes.
+fn pairs() -> Vec<(PathBuf, PathBuf)> {
+    let pairs: Vec<_> = markdown_files()
+        .into_iter()
+        .filter(|p| p.to_string_lossy().ends_with(".ja.md"))
+        .map(|ja| (english_of(&ja), ja))
+        .collect();
+    assert!(!pairs.is_empty(), "no *.ja.md found");
+    pairs
+}
+
+fn read(rel: &Path) -> String {
+    std::fs::read_to_string(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {}: {e}", rel.display()))
 }
 
 #[test]
 fn each_japanese_document_has_the_headings_of_its_english_one() {
     let mut problems = Vec::new();
-    for (en, ja) in PAIRS {
+    for (en, ja) in pairs() {
         let levels = |src: &str| headings(src).into_iter().map(|(_, l, _)| l).collect::<Vec<_>>();
-        let (a, b) = (levels(&read(en)), levels(&read(ja)));
+        let (a, b) = (levels(&read(&en)), levels(&read(&ja)));
         if a != b {
-            problems.push(format!("{en} heading levels {a:?}\n{ja} heading levels {b:?}"));
+            problems.push(format!("{} heading levels {a:?}\n{} heading levels {b:?}", en.display(), ja.display()));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n\n"));
@@ -254,15 +265,15 @@ fn code_blocks(src: &str) -> Vec<Vec<String>> {
 #[test]
 fn each_japanese_document_has_the_code_of_its_english_one() {
     let mut problems = Vec::new();
-    for (en, ja) in PAIRS {
-        let (a, b) = (code_blocks(&read(en)), code_blocks(&read(ja)));
+    for (en, ja) in pairs() {
+        let (a, b) = (code_blocks(&read(&en)), code_blocks(&read(&ja)));
         if a.len() != b.len() {
-            problems.push(format!("{en} has {} code blocks, {ja} has {}", a.len(), b.len()));
+            problems.push(format!("{} has {} code blocks, {} has {}", en.display(), a.len(), ja.display(), b.len()));
             continue;
         }
         for (i, (x, y)) in a.iter().zip(&b).enumerate() {
             if x != y {
-                problems.push(format!("{en} / {ja}: code block {} differs:\n  {x:?}\n  {y:?}", i + 1));
+                problems.push(format!("{} / {}: code block {} differs:\n  {x:?}\n  {y:?}", en.display(), ja.display(), i + 1));
             }
         }
     }
