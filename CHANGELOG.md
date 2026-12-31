@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- The reload step `runex init pwsh` prints dot-sources the profile
+  runex wrote: `. 'C:\Users\me\Documents\PowerShell\Microsoft.PowerShell_profile.ps1'`.
+  It printed `. $PROFILE`, which loads another file in Windows
+  PowerShell 5.1 and when the Documents folder is redirected.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a

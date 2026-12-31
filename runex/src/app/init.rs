@@ -84,8 +84,8 @@ pub(crate) fn next_steps_message(shell: Shell, rc_path: Option<&std::path::Path>
         },
         Shell::Pwsh => match rc_path {
             Some(p) => format!(
-                "Reload your profile: `. '{}'`",
-                p.display().to_string().replace('\'', "''")
+                "Reload your profile: `. {}`",
+                crate::domain::shell::pwsh_quote_string(&p.display().to_string())
             ),
             None => "Reload your profile: `. $PROFILE`".to_string(),
         },
