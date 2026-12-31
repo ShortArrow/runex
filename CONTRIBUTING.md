@@ -111,6 +111,17 @@ visible as a one-line commit reviewable like any other change.
 - Keep functions small and single-purpose. Prefer flat code over deep nesting.
 - Do not add error handling, fallbacks, or validation for scenarios that cannot occur. Trust internal invariants; validate only at system boundaries (user input, external processes, file I/O).
 
+### Documentation
+
+- These rules hold for Markdown files in the top folder, in `runex/` and below `docs/`. Every relative link points to something that exists in the repository, and to a heading in that file when it has a `#anchor`.
+- A Japanese document `X.ja.md` sits beside its English `X.md`, except `docs/README.ja.md`, which translates the top-level `README.md`. An English document need not have a Japanese one.
+- English and Japanese documents use the same heading levels in the same order.
+- English and Japanese documents use the same fenced code blocks.
+- Comments in a code block may be translated or left out.
+- A description without a comment marker may be translated when three or more spaces separate it from the command.
+- Content in `text` code blocks may be translated freely.
+- `runex/tests/docs_structure.rs` checks the links, the heading levels and what is left of the code blocks without those parts. It does not check external links or whether a translation is right.
+
 ### Test discipline (TDD)
 
 - Write a failing test first, confirm it is red, then write the minimal code to make it green.
@@ -124,6 +135,12 @@ visible as a one-line commit reviewable like any other change.
 - Helper functions (`test_config`, `abbr`, …) live at the `mod tests` level so all sub-mods can access them via `use super::*`.
 - Each test function tests exactly one behaviour. Name it after what it asserts, not how it does it (`read_rc_content_returns_empty_for_oversized_file`, not `test_size_limit`).
 - Do not mock subsystems that can be exercised cheaply (filesystem via `tempfile`, subprocess via a fake binary). Integration-level tests that touch real syscalls are preferred over unit tests with mocks.
+- The `cli_surface` module in `runex/src/main.rs` checks that every subcommand and argument has help text.
+- It checks that each command line in fenced blocks of `README.md`, `runex/README.md` and Markdown files directly in `docs/` uses existing subcommands and flags and includes required arguments. It reads only lines that start with `runex`, after an optional `$` or `>` prompt, in triple-backtick blocks not marked `text`. It does not check shell names or the values that replace `<placeholders>`. It does not check words in square brackets, `$(...)` calls or text after pipes, redirects, semicolons, `&&`, descriptions, or comments. It parses commands without running them.
+- Every `toml` code block in `README.md` and in Markdown files directly in `docs/` is a working example. Unless the block is marked as below, `runex doctor --strict` reports no warning or error that comes from the config alone, and `runex export` succeeds for every shell unless the example is meant not to load.
+- An example that is meant to warn or fail has the comment `<!-- example: expect abbr[1].self_loop -->` directly above its block. It names each expected check with names separated by spaces. An example that is meant not to load names `config_parse`. The example produces every check it names.
+- A block without a `version` line is tested as if it began with `version = 1`.
+- `runex/tests/docs_examples.rs` checks these rules. It ignores results that depend on the machine, such as installed commands, shell startup files, shell aliases and the Windows-only Git Bash regex warning.
 
 ### Functional programming
 
@@ -668,6 +685,8 @@ platform and attaches archives to the auto-created GitHub release.
 | x86_64-pc-windows-msvc         | windows-latest  | zip     |
 | x86_64-unknown-linux-gnu       | ubuntu-latest   | tar.gz  |
 | aarch64-unknown-linux-gnu      | ubuntu-latest   | tar.gz  |
+| x86_64-unknown-linux-musl      | ubuntu-latest   | tar.gz, deb |
+| aarch64-unknown-linux-musl     | ubuntu-24.04-arm | tar.gz, deb |
 | x86_64-apple-darwin            | macos-latest    | tar.gz  |
 | aarch64-apple-darwin           | macos-latest    | tar.gz  |
 | aarch64-linux-android (Termux) | ubuntu-latest   | tar.gz  |

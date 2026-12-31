@@ -76,3 +76,19 @@ pub(crate) fn handle(
     println!("{}", crate::app::hook::render(shell, &action));
     Ok(CmdOutcome::Ok)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::MAX_HOOK_LINE_BYTES;
+
+    #[test]
+    fn the_reference_states_the_hook_line_limit() {
+        let reference = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("docs/config-reference.md");
+        let text = std::fs::read_to_string(&reference).unwrap();
+        let row = format!("| command line passed to `runex hook` | {} KiB |", MAX_HOOK_LINE_BYTES / 1024);
+        assert!(text.contains(&row), "docs/config-reference.md lacks the row: {row}");
+    }
+}
