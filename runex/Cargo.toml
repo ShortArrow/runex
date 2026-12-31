@@ -60,16 +60,18 @@ base64 = "0.22.1"
 # produce non-deterministic failures.
 serial_test = "3.5.0"
 
-# PTY-driven keystroke tests for the bash integration. Linux only;
-# the only consumer is `runex/tests/bash_pty_integration.rs`. expectrl
-# 0.7 ships a Windows backend via ConPTY but it is unstable, so we
-# gate the dependency to unix targets to keep Windows builds lean.
+# PTY-driven keystroke tests (`runex/tests/*_pty_integration.rs`).
+# Unix only: these tests wait on what they read from the shell, and
+# expectrl's Windows backend starts its child through conpty, which
+# lets it inherit redirected standard handles. The child then writes
+# there and the reads get nothing (zhiburt/conpty#12 has the symptom).
 [target.'cfg(unix)'.dev-dependencies]
 expectrl = "0.7.1"
 
-# Pseudo-console for the clink keystroke test
-# (`runex/tests/clink_conpty.rs`), which only needs to start
-# cmd.exe and write keys. expectrl already pulls this crate into
-# Cargo.lock for its own Windows backend.
+# Pseudo-console for one test, `runex/tests/clink_conpty.rs`. It uses
+# conpty directly so that it can clear its standard handles around the
+# start of the child, which avoids the problem described above. 0.5.1
+# is the version expectrl already locks. If conpty breaks, remove it
+# together with that test.
 [target.'cfg(windows)'.dev-dependencies]
 conpty = "0.5.1"

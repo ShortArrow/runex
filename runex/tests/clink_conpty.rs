@@ -27,8 +27,6 @@ use support::subprocess::runex_bin_str;
 
 const CTRL_T: &str = "\x14";
 const LEFT: &str = "\x1b[D";
-/// Ctrl-E, then Ctrl-U: to the end of the line, then delete back.
-const CLEAR_LINE: &str = "\x05\x15";
 const DEADLINE: Duration = Duration::from_secs(20);
 
 const PROBE_LUA: &str = r#"
@@ -162,9 +160,10 @@ impl Clink {
         }
     }
 
-    /// Type `keys` on an empty line; the buffer clink then holds, with
-    /// `|` at its cursor.
-    fn line_after(&mut self, keys: &str) -> String {
+    /// Type `keys` on the empty line of a new session, which is used up;
+    /// the buffer clink then holds, with `|` at its cursor. A damaged
+    /// line cannot be cleared reliably, so no session types two.
+    fn line_after(mut self, keys: &str) -> String {
         self.press(keys);
         self.press(CTRL_T);
         let report = self.next_report();
@@ -172,7 +171,6 @@ impl Clink {
         let cursor: usize = std::str::from_utf8(&report[..colon]).unwrap().parse().unwrap();
         let mut line = report[colon + 1..].to_vec();
         line.insert(cursor - 1, b'|');
-        self.press(CLEAR_LINE);
         String::from_utf8_lossy(&line).into_owned()
     }
 }
@@ -194,7 +192,6 @@ fn space_after_multibyte_text_keeps_the_line_and_the_cursor() {
         eprintln!("skipping: clink not installed");
         return;
     };
-    let mut session = Clink::start(&clink);
     let seen = [
         "gst ".to_string(),
         "echo あ gst".to_string(),
@@ -202,7 +199,7 @@ fn space_after_multibyte_text_keeps_the_line_and_the_cursor() {
         "echo あ && gst ".to_string(),
         format!("echo あx{LEFT} "),
     ]
-    .map(|keys| session.line_after(&keys));
+    .map(|keys| Clink::start(&clink).line_after(&keys));
     assert_eq!(
         seen,
         [

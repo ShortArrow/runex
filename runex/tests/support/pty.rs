@@ -9,8 +9,9 @@
 //! per-shell launch flags and prompt-setup syntax differ. This
 //! module factors out the identical part.
 //!
-//! Unix only — expectrl 0.7's Windows ConPTY backend is unstable
-//! (per the dev-dep declaration in `runex/Cargo.toml`).
+//! Unix only; the expectrl entry in `runex/Cargo.toml` says why.
+//! The Windows keystroke test, `clink_conpty.rs`, does not use this
+//! module.
 
 use std::io::Write;
 use std::path::Path;
