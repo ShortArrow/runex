@@ -153,7 +153,7 @@ arguments:
 runex hook --shell <shell> --line=<buffer> --cursor <position>
 ```
 
-The unit of `--cursor` depends on `--shell`. runex reads the number from bash, zsh and nu as a count of characters (Unicode scalar values). runex reads the number from pwsh as a count of UTF-16 code units. runex reads the number from clink as a count of bytes of the UTF-8 line. For bash, clink, nu and pwsh, runex prints the new cursor in the unit it reads from that shell.
+The unit of `--cursor` depends on `--shell`. runex reads the number from bash and zsh as a count of characters (Unicode scalar values). runex reads the number from nu as a count of grapheme clusters. runex reads the number from pwsh as a count of UTF-16 code units. runex reads the number from clink as a count of bytes of the UTF-8 line. For bash, clink, nu and pwsh, runex prints the new cursor in the unit it reads from that shell.
 
 The buffer is joined to `--line` with `=`, so a buffer that starts with
 `-` is not read as an option.

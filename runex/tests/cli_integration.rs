@@ -2057,8 +2057,8 @@ fn hook_at_cap_still_expands() {
 // ─── hook: multi-byte cursor (issue #6) ──────────────────────────────
 //
 // The unit of `--cursor` depends on the shell: Unicode scalar values
-// (= Rust `char`) for bash, zsh and nu, UTF-16 code units for pwsh,
-// UTF-8 bytes for clink. The domain layer slices the line by byte. Without
+// (= Rust `char`) for bash and zsh, grapheme clusters for nu, UTF-16
+// code units for pwsh, UTF-8 bytes for clink. The domain layer slices the line by byte. Without
 // conversion the slice straddles UTF-8 char boundaries on any non-ASCII
 // input and the rendered command comes out corrupted — the
 // reporter-supplied PoC was a Japanese path argument that ended up with
@@ -2138,10 +2138,11 @@ fn hook_zsh_splits_japanese_line_at_char_boundary() {
     assert!(stdout.contains("RBUFFER=''"), "got: {stdout}");
 }
 
-/// nu emits a JSON object. Both `line` and `cursor` must be in chars
-/// (= what `commandline set-cursor` expects), not bytes.
+/// nu emits a JSON object. `cursor` is in the unit `commandline
+/// set-cursor` expects, not bytes; each of these characters is one
+/// grapheme cluster.
 #[test]
-fn hook_nu_returns_char_cursor_for_multibyte_line() {
+fn hook_nu_returns_the_cursor_after_the_space_for_multibyte_line() {
     let cfg = write_config("version = 1\n");
     let (stdout, _, ok) = run(
         &["hook", "--shell", "nu", "--line", "おはよう", "--cursor", "4"],
@@ -2155,6 +2156,40 @@ fn hook_nu_returns_char_cursor_for_multibyte_line() {
     // 4 chars original + 1 space appended = char cursor 5. The buggy
     // pre-#6 version returned the byte length 13 here.
     assert_eq!(v["cursor"], 5);
+}
+
+/// nu counts its cursor in grapheme clusters: the flag is one cluster
+/// of two characters. Cursor 2 is after `g`, and the space goes there.
+#[test]
+fn hook_nu_takes_and_returns_a_grapheme_cursor() {
+    let cfg = write_config("version = 1\n");
+    let (stdout, _, ok) = run(
+        &["hook", "--shell", "nu", "--line", "🇯🇵gst", "--cursor", "2"],
+        Some(cfg.path()),
+        None,
+    );
+    assert!(ok);
+    let v: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("nu hook output must be valid JSON: {e}, got: {stdout}"));
+    assert_eq!(v["line"], "🇯🇵g st");
+    assert_eq!(v["cursor"], 3);
+}
+
+/// The cursor a `{}` placeholder asks for is a grapheme cluster count
+/// too: `echo `, the flag and `x` are seven clusters.
+#[test]
+fn hook_nu_places_the_placeholder_cursor_by_grapheme() {
+    let cfg = write_config("version = 1\n[[abbr]]\nkey = \"fl\"\nexpand = \"echo 🇯🇵x{}y\"\n");
+    let (stdout, _, ok) = run(
+        &["hook", "--shell", "nu", "--line", "fl", "--cursor", "2"],
+        Some(cfg.path()),
+        None,
+    );
+    assert!(ok);
+    let v: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("nu hook output must be valid JSON: {e}, got: {stdout}"));
+    assert!(v["line"].as_str().unwrap().starts_with("echo 🇯🇵xy"), "got: {stdout}");
+    assert_eq!(v["cursor"], 7);
 }
 
 /// pwsh sends UTF-16 code units, and an emoji outside the BMP

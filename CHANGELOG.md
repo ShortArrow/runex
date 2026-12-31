@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In nu, pressing Space after a flag, a joined emoji or a combining mark
+  put the space too far left, inside the word, and the rule did not
+  expand. runex counted characters, while nu counts grapheme clusters
+  (what a reader sees as one character). The nu script needs no new
+  `runex init nu`.
 - In clink, pressing Space on a line with a non-ASCII character before the
   cursor put the cursor in the wrong place. It could land in the middle of
   a character, so the next typed text broke that character. Typing
