@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- A path with a curly single quote (U+2018 to U+201B), such as a home
+  folder named `o’neil`, no longer breaks the pwsh profile line
+  `runex init pwsh` writes. PowerShell ends a single-quoted string at
+  those characters too, and runex now doubles them like `'`.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a
