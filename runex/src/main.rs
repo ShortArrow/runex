@@ -65,8 +65,8 @@ pub(crate) const ANSI_RED: &str = "\x1b[31m";
 pub(crate) const ANSI_YELLOW: &str = "\x1b[33m";
 pub(crate) const GIT_COMMIT: Option<&str> = option_env!("RUNEX_GIT_COMMIT");
 
-/// Column width for the check status tag in `doctor` output.
-pub(crate) const CHECK_TAG_WIDTH: usize = 8;
+/// Visible width the `doctor` status tag is padded to: that of `[ERROR]`.
+pub(crate) const CHECK_TAG_WIDTH: usize = "[ERROR]".len();
 
 /// Maximum byte length of the `--bin` argument passed to `export`.
 pub(crate) const MAX_BIN_LEN: usize = 255;
@@ -256,8 +256,8 @@ enum Commands {
     PasteClipboard,
     /// Per-keystroke hook — called by the shell integration wrapper on every
     /// trigger-key press. Returns shell-specific eval text describing the new
-    /// buffer/cursor state. Exit code 2 means "nothing to do; shell may
-    /// insert the literal trigger key".
+    /// buffer/cursor state. When the config cannot be loaded it returns an
+    /// action that inserts a plain space.
     #[command(hide = true, group = clap::ArgGroup::new("buffer").required(true))]
     Hook {
         /// Target shell: bash, zsh, pwsh, clink, nu
@@ -509,10 +509,6 @@ pub(crate) type CmdResult = Result<CmdOutcome, Box<dyn std::error::Error>>;
 
 
 
-/// Per-keystroke hook handler. Writes the shell-specific eval text to stdout
-/// on success. On config-load failure we silently emit nothing and return
-/// exit code 2; the shell wrapper treats that as "insert a literal space"
-/// (so runex never breaks the user's terminal even with a broken config).
 /// Maximum byte length of the `--line` value `runex hook` will
 /// process. The hook runs on every keystroke, so the worst-case cost
 /// of token extraction and is_command_position scanning has to stay
@@ -705,6 +701,30 @@ mod tests {
         let exists = crate::util::path::make_command_exists(Some(dir.path()), None);
         assert!(exists("myfaketool"));
         assert!(!exists("__runex_other_fake__"));
+    }
+
+    #[test]
+    fn make_command_exists_rejects_a_name_with_a_path_separator() {
+        // `sub/tool` exists under the prepend dir, so only the bare-name
+        // check stops `dir.join(cmd)` from finding it.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("sub").join("tool"), b"").unwrap();
+        let mut names = vec!["sub/tool"];
+        #[cfg(windows)]
+        names.push("sub\\tool");
+        #[cfg(not(windows))]
+        for name in ["a\\b", "a:b"] {
+            std::fs::write(dir.path().join(name), b"").unwrap();
+            names.push(name);
+        }
+        let borrowed = crate::util::path::make_command_exists(Some(dir.path()), None);
+        let owned =
+            crate::util::path::make_command_exists_owned(Some(dir.path().to_path_buf()), None);
+        for name in names {
+            assert!(!borrowed(name), "borrowed accepted {name:?}");
+            assert!(!owned(name), "owned accepted {name:?}");
+        }
     }
 
     /// On Windows, child cmd.exe processes spawned by clink's lua `io.popen`

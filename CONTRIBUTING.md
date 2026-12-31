@@ -124,6 +124,10 @@ visible as a one-line commit reviewable like any other change.
 - Helper functions (`test_config`, `abbr`, …) live at the `mod tests` level so all sub-mods can access them via `use super::*`.
 - Each test function tests exactly one behaviour. Name it after what it asserts, not how it does it (`read_rc_content_returns_empty_for_oversized_file`, not `test_size_limit`).
 - Do not mock subsystems that can be exercised cheaply (filesystem via `tempfile`, subprocess via a fake binary). Integration-level tests that touch real syscalls are preferred over unit tests with mocks.
+- Every `toml` code block in `README.md` and in Markdown files directly in `docs/` is a working example. Unless the block is marked as below, `runex doctor --strict` reports no warning or error that comes from the config alone, and `runex export` succeeds for every shell unless the example is meant not to load.
+- An example that is meant to warn or fail has the comment `<!-- example: expect abbr[1].self_loop -->` directly above its block. It names each expected check with names separated by spaces. An example that is meant not to load names `config_parse`. The example produces every check it names.
+- A block without a `version` line is tested as if it began with `version = 1`.
+- `runex/tests/docs_examples.rs` checks these rules. It ignores results that depend on the machine, such as installed commands, shell startup files, shell aliases and the Windows-only Git Bash regex warning.
 
 ### Functional programming
 
@@ -668,6 +672,8 @@ platform and attaches archives to the auto-created GitHub release.
 | x86_64-pc-windows-msvc         | windows-latest  | zip     |
 | x86_64-unknown-linux-gnu       | ubuntu-latest   | tar.gz  |
 | aarch64-unknown-linux-gnu      | ubuntu-latest   | tar.gz  |
+| x86_64-unknown-linux-musl      | ubuntu-latest   | tar.gz, deb |
+| aarch64-unknown-linux-musl     | ubuntu-24.04-arm | tar.gz, deb |
 | x86_64-apple-darwin            | macos-latest    | tar.gz  |
 | aarch64-apple-darwin           | macos-latest    | tar.gz  |
 | aarch64-linux-android (Termux) | ubuntu-latest   | tar.gz  |

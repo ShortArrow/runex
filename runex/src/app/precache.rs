@@ -191,10 +191,11 @@ pub(crate) fn export_statement(shell: &str, cache_json: &str) -> String {
             let escaped = cache_json.replace('\'', "'\\''");
             format!("export {}='{}'", CACHE_ENV_VAR, escaped)
         }
-        "pwsh" => {
-            let escaped = cache_json.replace('\'', "''");
-            format!("$env:{}='{}'", CACHE_ENV_VAR, escaped)
-        }
+        "pwsh" => format!(
+            "$env:{}={}",
+            CACHE_ENV_VAR,
+            crate::domain::shell::pwsh_quote_string(cache_json)
+        ),
         "nu" => {
             let escaped = cache_json.replace('\'', "''");
             format!("$env.{} = '{}'", CACHE_ENV_VAR, escaped)
@@ -350,6 +351,14 @@ mod tests {
     fn export_statement_pwsh() {
         let stmt = export_statement("pwsh", r#"{"v":1}"#);
         assert!(stmt.starts_with("$env:RUNEX_CMD_CACHE_V1="));
+    }
+
+    /// The pwsh statement quotes the cache the way `pwsh_quote_string`
+    /// does, so a curly single quote in it is doubled like `'`.
+    #[test]
+    fn export_statement_pwsh_doubles_every_single_quote_character() {
+        let stmt = export_statement("pwsh", "{\"k\":\"o\u{2019}neil o'neil\"}");
+        assert_eq!(stmt, "$env:RUNEX_CMD_CACHE_V1='{\"k\":\"o\u{2019}\u{2019}neil o''neil\"}'");
     }
 
     #[test]

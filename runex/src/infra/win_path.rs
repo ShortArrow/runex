@@ -167,8 +167,7 @@ fn read_registry_path(hive: winreg::HKEY, subkey: &str) -> Option<String> {
 
 /// Truncate an oversized registry `Path` value to the last `;`-
 /// separator that still fits within [`MAX_REGISTRY_PATH_BYTES`].
-/// Returning `None` for empty input keeps callers' option-chaining
-/// idiomatic.
+/// Empty input is returned unchanged.
 pub(crate) fn cap_registry_value(v: String) -> String {
     if v.is_empty() {
         return v;

@@ -20,7 +20,8 @@
 //! <!-- example: expect config_parse config_rejected_rules -->
 //! ```
 //!
-//! Each name is a check name or a prefix of one.
+//! Each name is the whole name of a check. An example that expects
+//! `config_parse` does not load, so its exports may fail.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,25 +30,24 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
-const DOCS: &[&str] = &[
-    "README.md",
-    "docs/README.ja.md",
-    "docs/recipes.md",
-    "docs/recipes.ja.md",
-    "docs/config-reference.md",
-];
+/// The documents for users: the README and every Markdown file directly
+/// in `docs/`, relative to the root.
+fn docs() -> Vec<PathBuf> {
+    let mut out = vec![PathBuf::from("README.md")];
+    for entry in std::fs::read_dir(repo_root().join("docs")).expect("docs/ is readable") {
+        let path = entry.expect("directory entry").path();
+        if path.extension().is_some_and(|x| x == "md") {
+            out.push(Path::new("docs").join(path.file_name().expect("a file name")));
+        }
+    }
+    out.sort();
+    out
+}
 
 const SHELLS: &[&str] = &["bash", "zsh", "pwsh", "clink", "nu"];
 
-/// Defects the examples show today. Each is named by a piece of the
-/// problem text it produces, so an entry excuses that problem and no
-/// other in the same example, and survives the example moving. The
-/// test fails once no example shows an entry, so the entry goes with
-/// the fix.
-const KNOWN_DEFECTS: &[(&str, &str)] = &[];
-
 struct Example {
-    doc: &'static str,
+    doc: PathBuf,
     line: usize,
     toml: String,
     expected: Vec<String>,
@@ -55,8 +55,8 @@ struct Example {
 
 fn examples() -> Vec<Example> {
     let mut out = Vec::new();
-    for doc in DOCS {
-        let src = std::fs::read_to_string(repo_root().join(doc)).unwrap();
+    for doc in docs() {
+        let src = std::fs::read_to_string(repo_root().join(&doc)).unwrap();
         let lines: Vec<&str> = src.lines().collect();
         let mut i = 0;
         while i < lines.len() {
@@ -75,7 +75,7 @@ fn examples() -> Vec<Example> {
                 let body = lines[start..end].join("\n");
                 let has_version = body.lines().any(|l| l.trim_start().starts_with("version"));
                 let toml = if has_version { body } else { format!("version = 1\n{body}") };
-                out.push(Example { doc, line: start, toml, expected });
+                out.push(Example { doc: doc.clone(), line: start, toml, expected });
                 i = end;
             }
             i += 1;
@@ -127,13 +127,13 @@ fn check(example: &Example) -> Vec<String> {
             .filter(|n| !machine_dependent(n))
             .collect();
         for name in &flagged {
-            if !example.expected.iter().any(|e| name.starts_with(e.as_str())) {
+            if !example.expected.contains(name) {
                 let row = rows.iter().find(|r| r["name"] == name.as_str()).unwrap();
                 problems.push(format!("unexpected {} {name}: {}", row["status"], row["detail"]));
             }
         }
         for e in &example.expected {
-            if !flagged.iter().any(|n| n.starts_with(e.as_str())) {
+            if !flagged.contains(e) {
                 problems.push(format!("expected a WARN or ERROR for {e}, got none"));
             }
         }
@@ -164,28 +164,11 @@ fn check(example: &Example) -> Vec<String> {
 
 #[test]
 fn every_toml_example_behaves_as_its_document_says() {
-    let mut report = Vec::new();
-    let mut shown = vec![false; KNOWN_DEFECTS.len()];
-    for example in examples() {
-        for problem in check(&example) {
-            match KNOWN_DEFECTS.iter().position(|(needle, _)| problem.contains(needle)) {
-                Some(i) => shown[i] = true,
-                None => report.push(format!("{}:{}: {problem}", example.doc, example.line)),
-            }
-        }
-    }
-    for ((needle, why), shown) in KNOWN_DEFECTS.iter().zip(shown) {
-        if !shown {
-            report.push(format!("no example shows {needle:?} ({why}) any more; drop it from KNOWN_DEFECTS"));
-        }
-    }
+    let examples = examples();
+    assert!(!examples.is_empty(), "no ```toml block found");
+    let report: Vec<String> = examples
+        .iter()
+        .flat_map(|e| check(e).into_iter().map(move |p| format!("{}:{}: {p}", e.doc.display(), e.line)))
+        .collect();
     assert!(report.is_empty(), "{}", report.join("\n"));
-}
-
-#[test]
-fn the_examples_are_found() {
-    let found = examples();
-    for doc in DOCS {
-        assert!(found.iter().any(|e| e.doc == *doc), "no ```toml block found in {doc}");
-    }
 }

@@ -427,3 +427,79 @@ fn every_module_belongs_to_a_layer() {
         strays.join("\n  ")
     );
 }
+
+/// The number of rows in `docs/behaviour-table.md`, so a row that is
+/// deleted or added needs an edit here as well.
+const BEHAVIOUR_TABLE_ROW_COUNT: usize = 123;
+
+/// The `ID` cell of every row of `docs/behaviour-table.md`. Whether
+/// the tests a row names run is checked by
+/// `tools/check-behaviour-table.sh` against `cargo test -- --list`.
+/// A `\|` inside a cell is part of the cell. Panics on a line outside a ``` or ~~~ block that looks like a table row
+/// (starts with `|` or holds ` | `) but is not a header, a separator
+/// or a row of seven cells whose ID is `E-`, `M-` or `D-` and two
+/// digits.
+fn behaviour_table_ids() -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("docs")
+        .join("behaviour-table.md");
+    let content = fs::read_to_string(&path).unwrap();
+    let mut rows = Vec::new();
+    let mut malformed = Vec::new();
+    let mut in_code_block = false;
+    for line in content.lines() {
+        if line.starts_with("```") || line.starts_with("~~~") {
+            in_code_block = !in_code_block;
+            continue;
+        }
+        let looks_like_row = line.starts_with('|') || line.contains(" | ");
+        if in_code_block || !looks_like_row || line.starts_with("| ID |") || line.starts_with("|---")
+        {
+            continue;
+        }
+        let cells: Vec<String> = line
+            .replace("\\|", "\u{0}")
+            .split('|')
+            .map(|cell| cell.trim().replace('\u{0}', "|"))
+            .collect();
+        // A row splits into "", ID, Given, When, Then, Source, Pinned by, Today, "".
+        let id = cells.get(1).map(String::as_str).unwrap_or("");
+        let well_formed = line.starts_with("| ")
+            && line.ends_with(" |")
+            && cells.len() == 9
+            && id.len() == 4
+            && matches!(&id[..2], "E-" | "M-" | "D-")
+            && id[2..].chars().all(|c| c.is_ascii_digit());
+        if well_formed {
+            rows.push(id.to_string());
+        } else {
+            malformed.push(line.to_string());
+        }
+    }
+    assert!(
+        malformed.is_empty(),
+        "docs/behaviour-table.md has table lines that are not rows of seven cells with an ID like E-01:\n  {}",
+        malformed.join("\n  ")
+    );
+    rows
+}
+
+/// Each row ID appears once and the table has exactly
+/// `BEHAVIOUR_TABLE_ROW_COUNT` rows.
+#[test]
+fn behaviour_table_ids_are_unique_and_counted() {
+    let rows = behaviour_table_ids();
+    let mut seen = std::collections::HashSet::new();
+    let duplicated: Vec<&String> = rows
+        .iter()
+        .filter(|id| !seen.insert(*id))
+        .collect();
+    assert!(duplicated.is_empty(), "duplicated row IDs: {duplicated:?}");
+    assert_eq!(
+        rows.len(),
+        BEHAVIOUR_TABLE_ROW_COUNT,
+        "docs/behaviour-table.md row count changed; update BEHAVIOUR_TABLE_ROW_COUNT on purpose"
+    );
+}
+

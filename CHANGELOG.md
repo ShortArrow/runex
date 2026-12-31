@@ -7,13 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
+  U+2029 from printed values, causing affected `when_command_exists`
+  names to miss the cache and be looked up again.
+
 ### Fixed
 
+- `runex add` names the rule it refuses by the number it would get,
+  counted from 1: `runex add "" x` on a config with one rule says
+  `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever
+  the config held. On a missing or unloadable config, `add` now reports
+  that before checking the key, expand or `--when` values.
+- `runex remove` refuses a read-only config (mode 444) with
+  "Permission denied", as `runex add` does. It used to rewrite the file
+  and leave it writable (mode 644). On a writable config the rewritten
+  file now keeps its permission bits, so a mode-600 config stays 600.
+- `runex init <shell>` with a shell name runex does not support (e.g.
+  `runex init fish`) fails before asking about or creating the config
+  file. It used to create the config first and then fail, leaving the
+  file behind.
+- `runex init` no longer prints "Try `gst<Space>` — it should expand"
+  and a reload step when the user declined the shell-integration
+  prompt. It says integration was not installed and to run
+  `runex init <shell>` again.
+- Every `runex doctor` row that names an `[[abbr]]` rule counts rules
+  from 1, as its own message (`rule #1`) and the config reference do.
+  These rows counted from 0, so one run could call the first rule
+  `abbr[1]` in one row and `abbr[0]` in another. Scripts that match
+  `runex doctor --json` names need the new numbers:
+  - `abbr[N].empty_key` → `abbr[N+1].empty_key`
+  - `abbr[N].self_loop` → `abbr[N+1].self_loop`
+  - `abbr[N].blank_expand` → `abbr[N+1].blank_expand`
+  - `strict.unreachable.abbr[N]` → `strict.unreachable.abbr[N+1]`
+  - `strict.unknown_field.abbr[N].<field>` →
+    `strict.unknown_field.abbr[N+1].<field>`
+
+  `config_validation.abbr[N].<field>` already counted from 1 and is
+  unchanged.
+- `runex which <key>` prints `<key>  [skipped: expand is blank]` when
+  the only matching rule's expansion is empty once `{}` is removed.
+  It printed `<key>: no rule found`, as if no rule matched.
+- `runex which` lists the missing `when_command_exists` commands in
+  the order the config gives them. The order changed from one run to
+  the next.
 - On Windows, the reload line `runex init bash` and `runex init zsh`
   print can be pasted into the shell: `source C:/Users/me/.bashrc`.
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- `runex doctor` pads each status tag to the width of `[ERROR]` followed
+  by one space, so check names start in one column. The colour codes
+  were counted in the width, so no padding was applied.
+- `runex init pwsh` prints a reload step that dot-sources the profile
+  file it wrote, as a quoted path. It used to print `. $PROFILE`,
+  which names a different file in Windows PowerShell 5.1 or when the
+  Documents folder is redirected; that file may not exist.
+- runex doubles the curly single quotes U+2018, U+2019, U+201A and
+  U+201B, as it doubles the ASCII quote, when it writes a path inside a
+  PowerShell single-quoted string: the cache path in the pwsh profile
+  line and the runex binary path in the pwsh integration script.
+  PowerShell ends a single-quoted string at those characters too, so a
+  path containing one, such as a home folder named `o’neil`, broke those
+  lines. `runex init` does not rewrite a profile line it wrote before; to
+  repair one, delete the `# runex-init` line and the line after it from
+  the pwsh profile, then run `runex init pwsh` again.
+- Fixed `runex precache --shell pwsh` to double curly single quotes
+  U+2018, U+2019, U+201A, and U+201B in printed values, matching ASCII
+  quote escaping and preventing syntax errors for such command names in
+  `when_command_exists`.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a
