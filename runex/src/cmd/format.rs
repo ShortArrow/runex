@@ -348,6 +348,26 @@ mod tests {
         assert!(line.contains("config_file: detail"));
     }
 
+
+    /// docs/config-reference.md: the tag is padded on its right to the
+    /// width of `[ERROR]`, one space follows, colour codes not counted.
+    #[test]
+    fn check_names_start_in_one_column_whatever_the_status() {
+        let line = |status| {
+            let check = Check {
+                name: "name".into(),
+                status,
+                detail: "d".into(),
+                detail_verbose: None,
+            };
+            let ansi = regex_lite::Regex::new("\x1b\\[[0-9;]*m").unwrap();
+            ansi.replace_all(&format_check_line(&check, false), "").into_owned()
+        };
+        assert_eq!(line(CheckStatus::Ok), "[OK]    name: d");
+        assert_eq!(line(CheckStatus::Warn), "[WARN]  name: d");
+        assert_eq!(line(CheckStatus::Error), "[ERROR] name: d");
+    }
+
     #[test]
     fn collect_all_missing_commands_keeps_config_order_and_drops_repeats() {
         let failed = |missing: &[&str]| SkipReason::ConditionFailed {
