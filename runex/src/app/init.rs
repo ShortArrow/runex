@@ -214,6 +214,55 @@ mod tests {
         assert!(!msg.contains("$PROFILE"), "{msg}");
     }
 
+    /// Runs the reload command init prints for a profile whose path holds
+    /// a space and both kinds of single quote, in the PowerShell `host`,
+    /// and returns what the profile left behind.
+    fn output_of_the_printed_pwsh_reload_step(host: &str) -> Option<String> {
+        if which::which(host).is_err() {
+            assert!(std::env::var_os("CI").is_none(), "CI has no {host}");
+            return None;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("o'neil o\u{2019}neil");
+        std::fs::create_dir(&folder).unwrap();
+        let profile = folder.join("profile.ps1");
+        std::fs::write(&profile, "$loaded = 'profile ran'\n").unwrap();
+
+        let msg = next_steps_message(Shell::Pwsh, Some(&profile));
+        let command = msg
+            .lines()
+            .find_map(|l| l.split_once("Reload your profile: `")?.1.strip_suffix('`'))
+            .unwrap_or_else(|| panic!("no reload command in {msg}"));
+        let output = std::process::Command::new(host)
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"])
+            .args(["-Command", &format!("{command}; $loaded")])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{host} refused {command}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    #[test]
+    #[cfg_attr(windows, serial_test::serial(env_path))]
+    fn the_printed_pwsh_reload_step_runs_the_profile() {
+        if let Some(out) = output_of_the_printed_pwsh_reload_step("pwsh") {
+            assert_eq!(out, "profile ran");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[serial_test::serial(env_path)]
+    fn the_printed_pwsh_reload_step_runs_the_profile_in_windows_powershell_51() {
+        if let Some(out) = output_of_the_printed_pwsh_reload_step("powershell") {
+            assert_eq!(out, "profile ran");
+        }
+    }
+
     /// `exec $SHELL` is the bash and zsh step. A quickstart that shows
     /// it has to give the step init prints for the other shells too;
     /// for PowerShell 7 that step names the profile file init wrote, so
