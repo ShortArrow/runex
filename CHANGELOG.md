@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was written with backslashes, which bash removes, so the file
   was not found. A path with a space or another special character is
   quoted.
+- `runex doctor` pads the status tag to the width of `[ERROR]`, so the
+  check names start in one column. The colour codes were counted in
+  the width, so the padding never applied.
 - A failed command prints `error: <message>` on stderr. It printed
   Rust's debug form instead, such as `Error: "failed to load config
   …"` with quotes, or `Error: Store(Io(Os { code: 13, … }))` for a

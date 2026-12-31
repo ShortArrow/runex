@@ -18,8 +18,14 @@ pub(crate) fn format_check_line(check: &Check, verbose: bool) -> String {
     } else {
         &check.detail
     };
+    let visible = match check.status {
+        CheckStatus::Ok => "[OK]".len(),
+        CheckStatus::Warn => "[WARN]".len(),
+        CheckStatus::Error => "[ERROR]".len(),
+    };
+    let pad = " ".repeat(CHECK_TAG_WIDTH.saturating_sub(visible));
     format!(
-        "{:>CHECK_TAG_WIDTH$}  {}: {}",
+        "{}{pad} {}: {}",
         format_check_tag(&check.status),
         check.name,
         detail
@@ -346,6 +352,25 @@ mod tests {
         let line = format_check_line(&check, false);
         assert!(line.starts_with(&format!("[{ANSI_YELLOW}WARN{ANSI_RESET}]")));
         assert!(line.contains("config_file: detail"));
+    }
+
+    /// docs/config-reference.md: the tag is padded on its right to the
+    /// width of `[ERROR]`, one space follows, colour codes not counted.
+    #[test]
+    fn check_names_start_in_one_column_whatever_the_status() {
+        let line = |status| {
+            let check = Check {
+                name: "name".into(),
+                status,
+                detail: "d".into(),
+                detail_verbose: None,
+            };
+            let ansi = regex_lite::Regex::new("\x1b\\[[0-9;]*m").unwrap();
+            ansi.replace_all(&format_check_line(&check, false), "").into_owned()
+        };
+        assert_eq!(line(CheckStatus::Ok), "[OK]    name: d");
+        assert_eq!(line(CheckStatus::Warn), "[WARN]  name: d");
+        assert_eq!(line(CheckStatus::Error), "[ERROR] name: d");
     }
 
     #[test]

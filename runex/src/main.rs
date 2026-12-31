@@ -65,8 +65,8 @@ pub(crate) const ANSI_RED: &str = "\x1b[31m";
 pub(crate) const ANSI_YELLOW: &str = "\x1b[33m";
 pub(crate) const GIT_COMMIT: Option<&str> = option_env!("RUNEX_GIT_COMMIT");
 
-/// Column width for the check status tag in `doctor` output.
-pub(crate) const CHECK_TAG_WIDTH: usize = 8;
+/// Visible width the `doctor` status tag is padded to: that of `[ERROR]`.
+pub(crate) const CHECK_TAG_WIDTH: usize = "[ERROR]".len();
 
 /// Maximum byte length of the `--bin` argument passed to `export`.
 pub(crate) const MAX_BIN_LEN: usize = 255;
