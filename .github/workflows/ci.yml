@@ -53,7 +53,11 @@ jobs:
       - name: Install an X server and the clipboard programs
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb wl-clipboard xclip xsel
       - name: Test
-        run: xvfb-run -a cargo test --locked --test cli_untested_commands x11 -- --ignored
+        # A filter that matches no test passes too, so ask for the one.
+        shell: bash
+        run: |
+          xvfb-run -a cargo test --locked --test cli_untested_commands x11 -- --ignored | tee x11.log
+          grep -q "1 passed" x11.log
 
   linux-binary-portability:
     name: Linux binary (${{ matrix.target }})

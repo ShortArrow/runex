@@ -407,7 +407,7 @@ mod paste_clipboard {
         xclip.stdin.take().unwrap().write_all(copied.as_bytes()).unwrap();
         assert!(xclip.wait().unwrap().success(), "xclip puts the text on the clipboard");
 
-        let wl_paste = Command::new("wl-paste").env_remove("WAYLAND_DISPLAY").output().expect("wl-paste starts");
+        let wl_paste = Command::new("wl-paste").env("WAYLAND_DISPLAY", "runex-no-such-display").output().expect("wl-paste starts");
         assert_eq!(wl_paste.status.code(), Some(1), "wl-paste cannot reach a Wayland server");
 
         for next in ["xclip", "xsel"] {
@@ -419,7 +419,7 @@ mod paste_clipboard {
             let out = Command::new(bin())
                 .arg("paste-clipboard")
                 .env("PATH", dir.path())
-                .env_remove("WAYLAND_DISPLAY")
+                .env("WAYLAND_DISPLAY", "runex-no-such-display")
                 .output()
                 .unwrap();
             assert_eq!(out.status.code(), Some(0), "{next}, stderr: {}", String::from_utf8_lossy(&out.stderr));
