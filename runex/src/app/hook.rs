@@ -37,10 +37,11 @@ where
 /// the wrapper script will pipe into the live shell.
 ///
 /// The domain `HookAction` carries a byte-index cursor. Most shells
-/// want the cursor back in their own unit (char count for bash/clink/
-/// nu, UTF-16 code unit for pwsh). zsh is the exception — its render
-/// `split_at`s the line by byte and emits substrings, so the cursor
-/// number itself never reaches zsh and the conversion would be wrong.
+/// want the cursor back in their own unit (char count for bash and nu,
+/// UTF-16 code unit for pwsh, byte for clink). zsh is the exception —
+/// its render `split_at`s the line by byte and emits substrings, so the
+/// cursor number itself never reaches zsh and the conversion would be
+/// wrong.
 ///
 /// We translate the byte cursor here at the use-case boundary so the
 /// domain renderer keeps its byte-index invariant and the per-shell
@@ -58,7 +59,8 @@ pub(crate) fn render(shell: Shell, action: &HookAction) -> String {
         // split_at needs.
         Shell::Zsh => byte_cursor,
         Shell::Pwsh => byte_cursor_to_utf16(line, byte_cursor),
-        Shell::Bash | Shell::Clink | Shell::Nu => byte_cursor_to_char(line, byte_cursor),
+        Shell::Clink => byte_cursor,
+        Shell::Bash | Shell::Nu => byte_cursor_to_char(line, byte_cursor),
     };
     // Build a new action carrying the shell-native cursor so the
     // domain renderer's `format!` arms stay one-liners.
@@ -85,17 +87,25 @@ pub(crate) fn render(shell: Shell, action: &HookAction) -> String {
 /// re-implementing the conversion.
 ///
 /// pwsh sends a UTF-16 code unit cursor (.NET / PSReadLine native
-/// unit). Every other shell sends a Unicode-scalar-value (= Rust
-/// `char`) cursor: bash's `READLINE_POINT`, zsh's `${#LBUFFER}`,
-/// clink's `rl_buffer:getcursor() - 1`, and nu's `commandline
-/// get-cursor` all count chars.
+/// unit). clink's `rl_buffer:getcursor() - 1` counts bytes of the
+/// UTF-8 line. bash's `READLINE_POINT`, zsh's `${#LBUFFER}` and nu's
+/// `commandline get-cursor` are read as Unicode-scalar-value (= Rust
+/// `char`) counts.
 pub(crate) fn shell_cursor_to_byte(shell: Shell, line: &str, cursor: usize) -> usize {
     match shell {
         Shell::Pwsh => utf16_cursor_to_byte(line, cursor),
-        Shell::Bash | Shell::Zsh | Shell::Clink | Shell::Nu => {
-            char_cursor_to_byte(line, cursor)
-        }
+        Shell::Clink => floor_to_char_boundary(line, cursor),
+        Shell::Bash | Shell::Zsh | Shell::Nu => char_cursor_to_byte(line, cursor),
     }
+}
+
+/// The last char boundary of `line` at or before `byte_cursor`, so the
+/// line can be split there; the line's end when the cursor is past it.
+fn floor_to_char_boundary(line: &str, byte_cursor: usize) -> usize {
+    (0..=byte_cursor.min(line.len()))
+        .rev()
+        .find(|&i| line.is_char_boundary(i))
+        .unwrap_or(0)
 }
 
 /// Build a [`HookAction::InsertSpace`] that inserts a literal space
@@ -122,7 +132,7 @@ pub(crate) fn insert_space_action(line: &str, byte_cursor: usize) -> HookAction 
 /// Convert a shell-provided character-index cursor into the byte-index
 /// cursor the domain layer expects.
 ///
-/// bash / zsh / nu / clink all pass `--cursor` as a count of Unicode
+/// `--cursor` from bash, zsh and nu is read as a count of Unicode
 /// scalar values (= Rust `char`) from the start of `--line`.
 /// `domain::hook::hook` documents `cursor` as a byte offset; for
 /// ASCII-only input the two coincide, which is why ASCII tests passed
@@ -142,7 +152,7 @@ pub(crate) fn insert_space_action(line: &str, byte_cursor: usize) -> HookAction 
 /// existing `cursor.min(line.len())` clamp inside `domain::hook::hook`.
 ///
 /// Uses `char_indices()` rather than the `unicode-segmentation` crate
-/// because shells count Unicode scalar values, not grapheme clusters.
+/// because the cursor is read as Unicode scalar values, not grapheme clusters.
 /// Adding a crate dependency just for `nth()` would only obscure that.
 pub(crate) fn char_cursor_to_byte(line: &str, char_cursor: usize) -> usize {
     line.char_indices()
@@ -155,7 +165,7 @@ pub(crate) fn char_cursor_to_byte(line: &str, char_cursor: usize) -> usize {
 ///
 /// Used at the **output** side of `cmd::hook` to translate the byte
 /// cursor the domain layer produces back into the character cursor
-/// bash / zsh / nu / clink expect on the return path
+/// printed for bash and nu on the return path
 /// (`READLINE_POINT=` etc.). pwsh uses [`byte_cursor_to_utf16`]
 /// instead — its `SetCursorPosition` takes UTF-16 code units.
 ///
@@ -361,6 +371,20 @@ mod tests {
         assert_eq!(char_cursor_to_byte(line, 1), 1);
         assert_eq!(char_cursor_to_byte(line, 2), 2);
         assert_eq!(char_cursor_to_byte(line, 3), 3);
+    }
+
+    // ── shell_cursor_to_byte (clink) ───────────────────────────────────
+
+    #[test]
+    fn a_clink_cursor_is_already_a_byte_offset() {
+        assert_eq!(shell_cursor_to_byte(Shell::Clink, "echo あ x", 9), 9);
+    }
+
+    #[test]
+    fn a_clink_cursor_inside_a_character_or_past_the_end_moves_back_to_a_boundary() {
+        assert_eq!(shell_cursor_to_byte(Shell::Clink, "あい", 4), 3);
+        assert_eq!(shell_cursor_to_byte(Shell::Clink, "あい", 5), 3);
+        assert_eq!(shell_cursor_to_byte(Shell::Clink, "あい", 99), 6);
     }
 
     // ── byte_cursor_to_char ────────────────────────────────────────────

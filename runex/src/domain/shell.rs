@@ -231,7 +231,7 @@ pub(crate) fn nu_quote_string_embedded(value: &str) -> String {
 /// exactly `value`.
 ///
 /// This is the literal for *buffer text* (`return { line = ... }`), and
-/// the cursor the hook returns alongside it is a char count measured on
+/// the cursor the hook returns alongside it is a byte count measured on
 /// the buffer runex was given. Dropping a character would therefore
 /// shorten the line and leave the cursor past the position it names
 /// (issue #36, the clink counterpart of #21). Nothing is dropped:
@@ -582,7 +582,7 @@ mod tests {
         assert!(!s.contains('\x7f'), "lua_quote_string must drop DEL: {s:?}");
     }
 
-    /// The clink cursor is a char count measured on the buffer runex
+    /// The clink cursor is a byte count measured on the buffer runex
     /// received, so a renderer that drops a character moves the cursor
     /// (issue #36, mirroring #21). Separators are escaped as their
     /// UTF-8 bytes in decimal, never dropped.

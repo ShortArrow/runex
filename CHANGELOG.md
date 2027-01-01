@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In clink, pressing Space on a line with a non-ASCII character before the
+  cursor put the cursor in the wrong place. It could land in the middle of
+  a character, so the next typed text broke that character. Typing
+  `echo あ gst` gave a damaged line. With the cursor inside the line, the
+  space itself could go in the wrong place. runex read and wrote clink's
+  cursor as a character count, while clink counts bytes. Lines containing
+  only ASCII were unaffected. The clink script needs no new
+  `runex init clink`.
 - On X11, nu users with wl-clipboard installed can paste through the
   next provider when `wl-paste` cannot reach Wayland. It used to treat
   that failure as an empty clipboard and paste nothing.
