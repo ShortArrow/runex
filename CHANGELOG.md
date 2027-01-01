@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cursor as a character count, while clink counts bytes. Lines containing
   only ASCII were unaffected. The clink script needs no new
   `runex init clink`.
+- On X11, nu users with wl-clipboard installed can paste through the
+  next provider when `wl-paste` cannot reach Wayland. It used to treat
+  that failure as an empty clipboard and paste nothing.
 - `runex add` names the rule it refuses by the number it would get,
   counted from 1: `runex add "" x` on a config with one rule says
   `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever
