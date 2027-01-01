@@ -1,0 +1,34 @@
+name: scratch pwsh second enter
+on:
+  push:
+    branches: [scratch/pwsh-second-enter]
+permissions:
+  contents: read
+jobs:
+  loop:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo test --locked --test pwsh_pty_integration --no-run
+      - name: Loop for ten minutes
+        shell: bash
+        run: |
+          pwsh -NoProfile -c '$PSVersionTable.PSVersion.ToString(); [Environment]::Version.ToString(); (Get-Module -ListAvailable PSReadLine).Version.ToString()'
+          runs=0; failed=0; end=$((SECONDS + 600))
+          while [ $SECONDS -lt $end ]; do
+            runs=$((runs + 1))
+            if ! cargo test --locked --test pwsh_pty_integration > out.txt 2>&1; then
+              failed=$((failed + 1)); echo "===== failure in run $runs"; sed -n '/^failures:/,$p' out.txt
+            fi
+          done
+          echo "TOTAL runs $runs failed $failed"
