@@ -41,7 +41,7 @@ trap 'rm -rf "$root"' EXIT
 chmod 0755 "$root"
 mkdir -p "$root/usr/bin" "$root/usr/share/doc/runex" "$root/DEBIAN"
 install -m 0755 "$exe" "$root/usr/bin/runex"
-install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/runex/"
+install -m 0644 "$repo/LICENSE" "$repo/THIRD_PARTY_LICENSES.md" "$root/usr/share/doc/runex/"
 cat >"$root/usr/share/doc/runex/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: runex
