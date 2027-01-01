@@ -41,7 +41,7 @@ paru -S runex-bin   # or: yay -S runex-bin
 
 ## GitHub release archives
 
-Each [GitHub release](https://github.com/ShortArrow/runex/releases) attaches one archive per target. The targets come from `.github/workflows/release.yml`.
+Each [GitHub release](https://github.com/ShortArrow/runex/releases) attaches one archive per target. The targets come from `.github/workflows/release.yml`. Archives of releases after v0.1.21 contain `runex` (`runex.exe` on Windows), `LICENSE`, and `THIRD_PARTY_LICENSES.md` at the top level.
 
 | Target | Archive |
 |---|---|

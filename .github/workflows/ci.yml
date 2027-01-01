@@ -110,6 +110,24 @@ jobs:
           persist-credentials: false
       - run: bash packaging/apt/test-build-deb.sh
 
+  archive-scripts:
+    name: Release archives (${{ matrix.os }})
+    # The release workflow only runs on a tag, so the scripts it packs
+    # and checks the archives with are exercised here, on Linux, Windows
+    # and macOS.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Pack and open stand-in archives
+        shell: bash
+        run: bash packaging/archive/test-archives.sh
+
   homebrew-script:
     name: Homebrew release script
     # release.sh runs by hand after a release, so it is exercised here
