@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the runex Debian package from a statically linked release
-# executable: /usr/bin/runex and the licence under /usr/share/doc/runex.
+# executable: /usr/bin/runex and the license files under /usr/share/doc/runex.
 # The package has no Depends, so the .deb also installs on its own with
 # `apt install ./runex_<version>-1_<arch>.deb`.
 #
