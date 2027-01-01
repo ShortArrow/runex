@@ -45,8 +45,8 @@ const DSR_QUERY: &[u8] = b"\x1b[6n";
 const DSR_ANSWER: &[u8] = b"\x1b[1;1R";
 
 /// Carriage return. PSReadLine and reedline treat `\r` (Enter), not
-/// `\n`, as "accept the line"; a bare `\n` is read as a literal
-/// newline inside the buffer and the command never runs. expectrl's
+/// `\n`, as "accept the line"; after a bare `\n` the command
+/// never runs. expectrl's
 /// `send_line` sends `\n` on Unix, so the harness sends CR itself.
 const ENTER: &[u8] = b"\r";
 
@@ -111,16 +111,17 @@ pub enum Cause {
 }
 
 /// What a shell did with a second Enter, sent after the line before it
-/// timed out. It tells a shell that lost the first Enter from one that
-/// no longer reads keys.
+/// timed out. It helps tell a shell that lost the first Enter from one
+/// that no longer reads keys. A line that was only slow also counts as
+/// [`Self::RanTheLine`]; compare [`StepError::last_output`].
 #[derive(Debug, PartialEq, Eq)]
 pub enum SecondEnter {
     /// The line ran: its token was printed.
     RanTheLine,
     /// Something was printed, but not the line's token.
     PrintedSomethingElse,
-    /// Nothing was printed within `step_timeout`, or the Enter could
-    /// not be sent.
+    /// Nothing was printed within `step_timeout`, reading failed, or
+    /// the Enter could not be sent.
     PrintedNothing,
 }
 
