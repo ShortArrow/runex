@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On X11, nu users with wl-clipboard installed can paste through the
+  next provider when `wl-paste` cannot reach Wayland. It used to treat
+  that failure as an empty clipboard and paste nothing.
 - `runex add` names the rule it refuses by the number it would get,
   counted from 1: `runex add "" x` on a config with one rule says
   `abbr rule #2: key is empty`. It used to say `abbr rule #0` whatever
