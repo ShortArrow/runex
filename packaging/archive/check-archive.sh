@@ -13,7 +13,9 @@ trap 'rm -rf "$opened"' EXIT
 case "$archive" in
   *.zip)
     executable=runex.exe
-    unzip -q "$archive" -d "$opened"
+    # Git Bash on the Windows runner has no unzip.
+    cp "$archive" "$opened/packed.zip"
+    (cd "$opened" && pwsh -NoProfile -Command 'Expand-Archive -Path packed.zip -DestinationPath .')
     ;;
   *)
     executable=runex

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behaviour examples for build-archive.sh and check-archive.sh, run
-# against a stand-in executable. The zip needs pwsh and unzip.
+# against a stand-in executable. The zip needs pwsh.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
