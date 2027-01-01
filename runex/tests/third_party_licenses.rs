@@ -193,9 +193,21 @@ fn holds_the_license_text_of_every_crate_in_a_released_executable() {
     }
 }
 
+/// The crate published on crates.io holds only what is under `runex/`, and
+/// `runex licenses` prints these files.
+#[test]
+fn the_crate_holds_the_same_license_files_as_the_repository() {
+    for file in ["LICENSE", "THIRD_PARTY_LICENSES.md"] {
+        assert!(read(file) == read(&format!("runex/{file}")), "runex/{file} differs from {file}");
+    }
+}
+
 #[test]
 #[ignore = "rewrites THIRD_PARTY_LICENSES.md; run it after a dependency changes"]
 fn rewrite_the_license_texts() {
     let (before, _) = split_at_texts(&read("THIRD_PARTY_LICENSES.md"));
-    std::fs::write(repo_root().join("THIRD_PARTY_LICENSES.md"), before + &license_texts()).unwrap();
+    let notice = before + &license_texts();
+    for file in ["THIRD_PARTY_LICENSES.md", "runex/THIRD_PARTY_LICENSES.md"] {
+        std::fs::write(repo_root().join(file), &notice).unwrap();
+    }
 }

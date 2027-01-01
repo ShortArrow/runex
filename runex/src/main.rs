@@ -170,6 +170,8 @@ enum Commands {
     },
     /// Show build version information
     Version,
+    /// Show the licenses of runex and of the libraries inside it
+    Licenses,
     /// Export shell integration script
     Export {
         /// Target shell: bash, zsh, pwsh, clink, nu
@@ -552,6 +554,7 @@ fn run() -> CmdResult {
 
     let outcome: CmdOutcome = match cli.command {
         Commands::Version => cmd::version::handle(cli.json)?,
+        Commands::Licenses => cmd::licenses::handle()?,
         Commands::List { filter, shell: shell_str } => {
             let (_config_path, config) = resolve_config(cli.config.as_deref())?;
             let shell = resolve_shell(shell_str.as_deref())?;

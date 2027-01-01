@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `runex licenses`, which prints the license of runex and the
+  license texts of the libraries compiled into it, so you can read them
+  even when your package manager installed no license list.
+
 ### Changed
 
 - `THIRD_PARTY_LICENSES.md` now contains the license texts of the crates

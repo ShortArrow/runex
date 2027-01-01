@@ -123,6 +123,7 @@ runex config type                        設定ファイルの内容を stdout �
 runex config show                        OS の関連付けアプリで設定ファイルを開く
 runex config reload                      設定ファイルからシェル連携キャッシュを再生成する
 runex version                            バージョンとビルドコミットを表示する
+runex licenses                           runex とライブラリのライセンスを表示する
 ```
 
 グローバルフラグ（全サブコマンドで使用可能）:

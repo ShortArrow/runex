@@ -142,7 +142,7 @@ visible as a one-line commit reviewable like any other change.
 - An example that is meant to warn or fail has the comment `<!-- example: expect abbr[1].self_loop -->` directly above its block. It names each expected check with names separated by spaces. An example that is meant not to load names `config_parse`. The example produces every check it names.
 - A block without a `version` line is tested as if it began with `version = 1`.
 - `runex/tests/docs_examples.rs` checks these rules. It ignores results that depend on the machine, such as installed commands, shell startup files, shell aliases and the Windows-only Git Bash regex warning.
-- After a crate in the executable changes, the `third_party_licenses` test fails while the texts are out of date. Run `cargo test -p runex --test third_party_licenses -- --ignored` to rewrite them, then commit the file.
+- After a crate in the executable changes, the `third_party_licenses` test fails while the texts are out of date. Run `cargo test -p runex --test third_party_licenses -- --ignored` to rewrite them, then commit both copies, `THIRD_PARTY_LICENSES.md` and `runex/THIRD_PARTY_LICENSES.md`.
 
 ### Functional programming
 

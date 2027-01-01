@@ -38,6 +38,7 @@ pub mod export;
 pub mod format;
 pub mod hook;
 pub mod init;
+pub mod licenses;
 pub mod list;
 pub mod paste_clipboard;
 pub mod precache;
