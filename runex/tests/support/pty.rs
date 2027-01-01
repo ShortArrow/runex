@@ -14,6 +14,7 @@
 
 use std::io::Write;
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use expectrl::session::Session;
@@ -44,8 +45,8 @@ const DSR_QUERY: &[u8] = b"\x1b[6n";
 const DSR_ANSWER: &[u8] = b"\x1b[1;1R";
 
 /// Carriage return. PSReadLine and reedline treat `\r` (Enter), not
-/// `\n`, as "accept the line"; a bare `\n` is read as a literal
-/// newline inside the buffer and the command never runs. expectrl's
+/// `\n`, as "accept the line"; after a bare `\n` the command
+/// never runs. expectrl's
 /// `send_line` sends `\n` on Unix, so the harness sends CR itself.
 const ENTER: &[u8] = b"\r";
 
@@ -109,6 +110,21 @@ pub enum Cause {
     Export(String),
 }
 
+/// What a shell did with a second Enter, sent after the line before it
+/// timed out. It helps tell a shell that lost the first Enter from one
+/// that no longer reads keys. A line that was only slow also counts as
+/// [`Self::RanTheLine`]; compare [`StepError::last_output`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecondEnter {
+    /// The line ran: its token was printed.
+    RanTheLine,
+    /// Something was printed, but not the line's token.
+    PrintedSomethingElse,
+    /// Nothing was printed within `step_timeout`, reading failed, or
+    /// the Enter could not be sent.
+    PrintedNothing,
+}
+
 /// Why [`PtySession::spawn`] could not hand back a ready session, or
 /// why [`PtySession::expect_regex`] did not see its needle. Its
 /// `Debug` form is what a failed `.expect(..)` prints, so it carries
@@ -120,13 +136,21 @@ pub struct StepError {
     pub cause: Cause,
     /// Time from launch to the failure.
     pub elapsed: Duration,
-    /// The last [`TRANSCRIPT_TAIL`] bytes the shell printed since launch.
+    /// Time from launch to the last output before the failure; `None`
+    /// if nothing was printed.
+    pub last_output: Option<Duration>,
+    /// Set only when a line of [`PtySession::send_line_synced`] timed
+    /// out. The step has failed whatever it says.
+    pub second_enter: Option<SecondEnter>,
+    /// The last [`TRANSCRIPT_TAIL`] bytes the shell printed since launch,
+    /// including what it printed after the second Enter.
     pub output: String,
 }
 
 impl std::fmt::Debug for StepError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "step {:?} failed {:.1?} after launch: {:?}", self.step, self.elapsed, self.cause)?;
+        writeln!(f, "last output before that, after launch: {:.1?}; second Enter: {:?}", self.last_output, self.second_enter)?;
         write!(f, "output since launch: {:?}", self.output)
     }
 }
@@ -144,7 +168,7 @@ impl PtySession {
     /// skip: a harness that quietly stops bootstrapping must turn the
     /// suite red, not green.
     pub fn spawn(shell: PtyShell, runex_bin: &str, config: &Path) -> Result<Self, StepError> {
-        let mut this = Self::launch(&launch_command(shell, runex_bin))?;
+        let mut this = Self::launch_command(launch_command(shell))?;
         this.settle_startup(shell)?;
         bootstrap(&mut this, shell, runex_bin, config)?;
         // Drop the bootstrap chatter so a test's first `expect` matches
@@ -153,15 +177,34 @@ impl PtySession {
         Ok(this)
     }
 
+    /// Launch `shell`, send it one synced line without waiting for its
+    /// prompt, and wait for the line to run. The line is sent as soon as
+    /// the terminal is set up, long before the shell reads keys.
+    #[allow(dead_code)]
+    pub fn run_line_before_ready(shell: PtyShell, line: &str, sep: &str, echo: &str) -> Result<(), StepError> {
+        let mut this = Self::launch_command(launch_command(shell))?;
+        this.step_timeout = Duration::from_secs(15);
+        this.expect_regex(TERMINAL_IS_SET)?;
+        this.send_line_synced(line, sep, echo)
+    }
+
+    /// [`Self::launch_command`] for a command without quoting.
+    #[cfg(test)]
+    fn launch(words: &str) -> Result<Self, StepError> {
+        Self::launch_command(split_command(words))
+    }
+
     /// Run `command` under a PTY. The window is made wide and tall so a
     /// wrapped line doesn't derail the editor's cursor tracking during
     /// a keystroke test; the PTY otherwise defaults to a small size.
-    fn launch(command: &str) -> Result<Self, StepError> {
+    fn launch_command(command: Command) -> Result<Self, StepError> {
         let started = Instant::now();
-        let mut session = expectrl::spawn(command).map_err(|e| StepError {
+        let mut session = Session::spawn(command).map_err(|e| StepError {
             step: "launch".to_string(),
             cause: Cause::Launch(e.to_string()),
             elapsed: started.elapsed(),
+            last_output: None,
+            second_enter: None,
             output: String::new(),
         })?;
         let _ = session.get_process_mut().set_window_size(240, 60);
@@ -177,17 +220,24 @@ impl PtySession {
         })
     }
 
-    /// A [`StepError`] for `step`, with the tail of the transcript.
-    fn failure(&self, step: &str, cause: Cause) -> StepError {
+    /// The last [`TRANSCRIPT_TAIL`] bytes of the transcript.
+    fn transcript_tail(&self) -> String {
         let mut from = self.transcript.len().saturating_sub(TRANSCRIPT_TAIL);
         while !self.transcript.is_char_boundary(from) {
             from += 1;
         }
+        self.transcript[from..].to_string()
+    }
+
+    /// A [`StepError`] for `step`, with the tail of the transcript.
+    fn failure(&self, step: &str, cause: Cause) -> StepError {
         StepError {
             step: step.to_string(),
             cause,
             elapsed: self.started.elapsed(),
-            output: self.transcript[from..].to_string(),
+            last_output: self.last_output.map(|t| t.duration_since(self.started)),
+            second_enter: None,
+            output: self.transcript_tail(),
         }
     }
 
@@ -240,7 +290,29 @@ impl PtySession {
         };
         self.write_line(&format!("{s}{sep}{printer}"))
             .map_err(|e| self.failure(s, Cause::Write(e.to_string())))?;
-        self.read_until(&joined, self.step_timeout).map_err(|cause| self.failure(s, cause))
+        self.read_until(&joined, self.step_timeout).map_err(|cause| {
+            let timed_out = matches!(cause, Cause::Timeout(_));
+            let mut failure = self.failure(s, cause);
+            if timed_out {
+                failure.second_enter = Some(self.press_enter_again(&joined));
+                failure.output = self.transcript_tail();
+            }
+            failure
+        })
+    }
+
+    /// Send one more Enter after a line timed out and say what the
+    /// shell did with it. `token` is what the line prints when it runs.
+    fn press_enter_again(&mut self, token: &str) -> SecondEnter {
+        let before = self.transcript.len();
+        let ran = self.enter().is_some() && self.read_until(token, self.step_timeout).is_ok();
+        if ran {
+            SecondEnter::RanTheLine
+        } else if self.transcript.len() > before {
+            SecondEnter::PrintedSomethingElse
+        } else {
+            SecondEnter::PrintedNothing
+        }
     }
 
     /// Send `s` *without* a trailing Enter. Used when a test wants to
@@ -372,6 +444,10 @@ impl PtySession {
 /// before the first bootstrap line is sent.
 const STARTUP_QUIET: Duration = Duration::from_millis(100);
 
+/// Printed by [`launch_command`] for pwsh once the terminal is set up,
+/// just before pwsh itself starts.
+const TERMINAL_IS_SET: &str = "runex-terminal-is-set";
+
 /// How often [`PtySession::settle_startup`] re-checks readiness.
 const STARTUP_POLL: Duration = Duration::from_millis(20);
 
@@ -400,25 +476,42 @@ fn default_prompt_ends(shell: PtyShell) -> &'static [&'static str] {
     }
 }
 
-fn launch_command(shell: PtyShell, _runex_bin: &str) -> String {
+/// `words` as a command: the program, then its arguments, split at
+/// spaces.
+fn split_command(words: &str) -> Command {
+    let mut words = words.split(' ');
+    let mut command = Command::new(words.next().unwrap_or_default());
+    command.args(words);
+    command
+}
+
+fn launch_command(shell: PtyShell) -> Command {
     match shell {
         // Interactive bash so readline loads, but no rcfile so the
         // user's environment can't smuggle aliases or prompt code in.
-        PtyShell::Bash => "bash --norc --noprofile -i".to_string(),
+        PtyShell::Bash => split_command("bash --norc --noprofile -i"),
         // zsh: -f skips zshrc/zshenv (`--no-rcs`-ish), -i forces
         // interactive so zle loads.
-        PtyShell::Zsh => "zsh -f -i".to_string(),
+        PtyShell::Zsh => split_command("zsh -f -i"),
         // pwsh: -NoLogo silences the banner, -NoProfile avoids
         // sourcing $PROFILE. PSReadLine ships in the default
         // distribution so no extra import is needed for the runex
         // integration to bind.
-        PtyShell::Pwsh => "pwsh -NoLogo -NoProfile".to_string(),
+        // `stty -icrnl`: until pwsh switches the terminal to its own
+        // input mode, the terminal turns Enter's CR into LF, and
+        // PSReadLine ignores a line that ends in LF. pwsh can still be
+        // in the old mode after it has printed its prompt.
+        PtyShell::Pwsh => {
+            let mut command = Command::new("sh");
+            command.args(["-c", &format!("stty -icrnl; echo {TERMINAL_IS_SET}; exec pwsh -NoLogo -NoProfile")]);
+            command
+        },
         // nu --no-config-file: skip the user's $env / config.nu so
         // unrelated keybindings don't interfere. We still need an
         // interactive REPL so reedline reads keystrokes; nu defaults
         // to interactive when stdin is a tty (which the PTY provides),
         // so no extra flag is needed.
-        PtyShell::Nu => "nu --no-config-file".to_string(),
+        PtyShell::Nu => split_command("nu --no-config-file"),
     }
 }
 
@@ -486,7 +579,7 @@ fn bootstrap(
             // Generate the script *outside* the PTY to avoid having
             // to wait for a sentinel between the save and the source.
             let export_step = "runex export nu";
-            let out = std::process::Command::new(runex_bin)
+            let out = Command::new(runex_bin)
                 .args(["--config"])
                 .arg(config)
                 .args(["export", "nu", "--bin", runex_bin])
@@ -655,16 +748,50 @@ mod step_error_tests {
         assert!(err.output.contains("typed"), "{err:?}");
     }
 
+    /// Run `script` with sh under a PTY whose echo is off, and send it
+    /// one synced line it does not answer.
+    fn unanswered_line(script: &str) -> StepError {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let path = dir.path().join("shell.sh");
+        std::fs::write(&path, format!("stty -echo; echo ready; {script}")).expect("the script is written");
+        let mut session = PtySession::launch(&format!("sh {}", path.display())).expect("sh runs under a PTY");
+        session.expect_regex("ready").expect("the script starts");
+        session.step_timeout = Duration::from_millis(200);
+        session.send_line_synced("true", "; ", "echo ").expect_err("the script does not run the first line")
+    }
+
+    #[test]
+    fn a_line_that_runs_on_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line(r#"read -r line; read -r empty; eval "$line"; read -r end"#);
+        assert!(matches!(err.cause, Cause::Timeout(_)), "{err:?}");
+        assert_eq!(err.second_enter, Some(SecondEnter::RanTheLine), "{err:?}");
+    }
+
+    #[test]
+    fn a_shell_that_only_prints_on_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line("read -r line; read -r empty; echo prompt; read -r end");
+        assert_eq!(err.second_enter, Some(SecondEnter::PrintedSomethingElse), "{err:?}");
+        assert!(err.output.contains("prompt"), "{err:?}");
+    }
+
+    #[test]
+    fn a_shell_that_ignores_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line("read -r line; read -r empty; read -r end");
+        assert_eq!(err.second_enter, Some(SecondEnter::PrintedNothing), "{err:?}");
+    }
+
     #[test]
     fn the_failure_message_names_the_step_the_cause_and_the_output() {
         let err = StepError {
             step: "function prompt { 'p' }".to_string(),
             cause: Cause::Timeout(DEFAULT_TIMEOUT),
             elapsed: Duration::from_millis(6200),
+            last_output: Some(Duration::from_millis(1100)),
+            second_enter: Some(SecondEnter::PrintedNothing),
             output: "PowerShell 7\r\n".to_string(),
         };
         let message = format!("{err:?}");
-        for part in ["function prompt { 'p' }", "Timeout(5s)", "6.2s", r#""PowerShell 7\r\n""#] {
+        for part in ["function prompt { 'p' }", "Timeout(5s)", "6.2s", "1.1s", "PrintedNothing", r#""PowerShell 7\r\n""#] {
             assert!(message.contains(part), "{part:?} missing from {message}");
         }
     }
