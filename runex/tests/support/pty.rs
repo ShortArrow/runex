@@ -14,6 +14,7 @@
 
 use std::io::Write;
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use expectrl::session::Session;
@@ -166,7 +167,7 @@ impl PtySession {
     /// skip: a harness that quietly stops bootstrapping must turn the
     /// suite red, not green.
     pub fn spawn(shell: PtyShell, runex_bin: &str, config: &Path) -> Result<Self, StepError> {
-        let mut this = Self::launch(&launch_command(shell, runex_bin))?;
+        let mut this = Self::launch_command(launch_command(shell))?;
         this.settle_startup(shell)?;
         bootstrap(&mut this, shell, runex_bin, config)?;
         // Drop the bootstrap chatter so a test's first `expect` matches
@@ -175,12 +176,29 @@ impl PtySession {
         Ok(this)
     }
 
+    /// Launch `shell`, send it one synced line without waiting for its
+    /// prompt, and wait for the line to run. The line is sent as soon as
+    /// the terminal is set up, long before the shell reads keys.
+    #[allow(dead_code)]
+    pub fn run_line_before_ready(shell: PtyShell, line: &str, sep: &str, echo: &str) -> Result<(), StepError> {
+        let mut this = Self::launch_command(launch_command(shell))?;
+        this.step_timeout = Duration::from_secs(15);
+        this.expect_regex(TERMINAL_IS_SET)?;
+        this.send_line_synced(line, sep, echo)
+    }
+
+    /// [`Self::launch_command`] for a command without quoting.
+    #[cfg(test)]
+    fn launch(words: &str) -> Result<Self, StepError> {
+        Self::launch_command(split_command(words))
+    }
+
     /// Run `command` under a PTY. The window is made wide and tall so a
     /// wrapped line doesn't derail the editor's cursor tracking during
     /// a keystroke test; the PTY otherwise defaults to a small size.
-    fn launch(command: &str) -> Result<Self, StepError> {
+    fn launch_command(command: Command) -> Result<Self, StepError> {
         let started = Instant::now();
-        let mut session = expectrl::spawn(command).map_err(|e| StepError {
+        let mut session = Session::spawn(command).map_err(|e| StepError {
             step: "launch".to_string(),
             cause: Cause::Launch(e.to_string()),
             elapsed: started.elapsed(),
@@ -425,6 +443,10 @@ impl PtySession {
 /// before the first bootstrap line is sent.
 const STARTUP_QUIET: Duration = Duration::from_millis(100);
 
+/// Printed by [`launch_command`] for pwsh once the terminal is set up,
+/// just before pwsh itself starts.
+const TERMINAL_IS_SET: &str = "runex-terminal-is-set";
+
 /// How often [`PtySession::settle_startup`] re-checks readiness.
 const STARTUP_POLL: Duration = Duration::from_millis(20);
 
@@ -453,25 +475,42 @@ fn default_prompt_ends(shell: PtyShell) -> &'static [&'static str] {
     }
 }
 
-fn launch_command(shell: PtyShell, _runex_bin: &str) -> String {
+/// `words` as a command: the program, then its arguments, split at
+/// spaces.
+fn split_command(words: &str) -> Command {
+    let mut words = words.split(' ');
+    let mut command = Command::new(words.next().unwrap_or_default());
+    command.args(words);
+    command
+}
+
+fn launch_command(shell: PtyShell) -> Command {
     match shell {
         // Interactive bash so readline loads, but no rcfile so the
         // user's environment can't smuggle aliases or prompt code in.
-        PtyShell::Bash => "bash --norc --noprofile -i".to_string(),
+        PtyShell::Bash => split_command("bash --norc --noprofile -i"),
         // zsh: -f skips zshrc/zshenv (`--no-rcs`-ish), -i forces
         // interactive so zle loads.
-        PtyShell::Zsh => "zsh -f -i".to_string(),
+        PtyShell::Zsh => split_command("zsh -f -i"),
         // pwsh: -NoLogo silences the banner, -NoProfile avoids
         // sourcing $PROFILE. PSReadLine ships in the default
         // distribution so no extra import is needed for the runex
         // integration to bind.
-        PtyShell::Pwsh => "pwsh -NoLogo -NoProfile".to_string(),
+        // `stty -icrnl`: until pwsh switches the terminal to its own
+        // input mode, the terminal turns Enter's CR into LF, and
+        // PSReadLine ignores a line that ends in LF. pwsh can still be
+        // in the old mode after it has printed its prompt.
+        PtyShell::Pwsh => {
+            let mut command = Command::new("sh");
+            command.args(["-c", &format!("stty -icrnl; echo {TERMINAL_IS_SET}; exec pwsh -NoLogo -NoProfile")]);
+            command
+        },
         // nu --no-config-file: skip the user's $env / config.nu so
         // unrelated keybindings don't interfere. We still need an
         // interactive REPL so reedline reads keystrokes; nu defaults
         // to interactive when stdin is a tty (which the PTY provides),
         // so no extra flag is needed.
-        PtyShell::Nu => "nu --no-config-file".to_string(),
+        PtyShell::Nu => split_command("nu --no-config-file"),
     }
 }
 
@@ -539,7 +578,7 @@ fn bootstrap(
             // Generate the script *outside* the PTY to avoid having
             // to wait for a sentinel between the save and the source.
             let export_step = "runex export nu";
-            let out = std::process::Command::new(runex_bin)
+            let out = Command::new(runex_bin)
                 .args(["--config"])
                 .arg(config)
                 .args(["export", "nu", "--bin", runex_bin])
