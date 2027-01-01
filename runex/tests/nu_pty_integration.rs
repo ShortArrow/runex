@@ -61,3 +61,29 @@ fn space_expands_a_line_that_starts_with_a_dash() {
         .expect_regex(r"EXPANDED")
         .expect("nu should have expanded -n<Space> to `echo EXPANDED`");
 }
+
+/// nu counts its cursor in grapheme clusters. Each flag is one cluster
+/// of two characters, so a cursor read as a character count falls
+/// inside the token and the rule does not fire.
+///
+/// The line has no space before the trigger, because nu drops what is
+/// typed after the first one while the binding runs. `R42X` is on the
+/// screen only if the expansion ran; its source text and nu's history
+/// hints do not contain it.
+#[test]
+fn space_expands_after_characters_that_nu_counts_as_one() {
+    if !shell_available("nu") {
+        eprintln!("skipping: nu not available");
+        return;
+    }
+    let config = write_simple_config("🇯🇵gcm", "print (['R' '42' 'X'] | str join)");
+    let mut session = PtySession::spawn(PtyShell::Nu, runex_bin_str(), config.path())
+        .expect("the shell is installed, so a PTY session that fails to bootstrap is a real failure, not a skip");
+
+    session.send("🇯🇵gcm ");
+    session.send_line("");
+
+    session
+        .expect_regex("R42X")
+        .expect("nu should have expanded the token with the flag");
+}

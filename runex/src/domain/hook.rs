@@ -12,7 +12,8 @@ use crate::domain::shell::{bash_quote_buffer, lua_quote_string, pwsh_double_quot
 /// `line` is the full new buffer text and `cursor` is the new cursor
 /// position as a **byte offset** from the start of `line`. The byte
 /// offset is the domain layer's internal unit; conversion to / from the
-/// shell-native unit (char count for bash/zsh/nu, UTF-16 code units
+/// shell-native unit (char count for bash/zsh, grapheme cluster count
+/// for nu, UTF-16 code units
 /// for pwsh, bytes for clink) is the caller's responsibility via
 /// `app::hook::shell_cursor_to_byte` on the way in and `app::hook::render`
 /// on the way out (issue #6). Shells are expected to replace their

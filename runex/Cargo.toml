@@ -34,6 +34,9 @@ thiserror = "2.0.20"
 # for its small binary and compile-time footprint; the price is
 # ASCII-only Unicode classes.
 regex-lite = "0.1.9"
+# nu counts its cursor in grapheme clusters, and finds them with this
+# crate.
+unicode-segmentation = "1.14.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.189"
