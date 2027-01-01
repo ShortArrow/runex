@@ -117,7 +117,7 @@ nu = "ctrl-v"   # Ctrl+V reads the system clipboard via `runex paste-clipboard`
 
 Each external command has a 500 ms timeout. Maximum clipboard size is 1 MiB. Empty clipboard → empty stdout (the binding's `is-empty` check no-ops the insert).
 
-`runex paste-clipboard` prints the clipboard text as UTF-8 and adds no line break and drops no trailing spaces itself. On Linux, WSL and macOS it drops a leading byte order mark. If no provider is found there, or Windows cannot open the clipboard, it prints “no clipboard provider found” on stderr and exits with code 1. If a provider times out, or one other than `wl-paste` fails, runex tries the next one; if none succeeds, it prints an error and exits with code 1. If `wl-paste` exits with an error status, runex treats the clipboard as empty and exits with code 0.
+`runex paste-clipboard` prints the clipboard text as UTF-8 and adds no line break and drops no trailing spaces itself. On Linux, WSL and macOS it drops a leading byte order mark. If no provider is found there, or Windows cannot open the clipboard, it prints “no clipboard provider found” on stderr and exits with code 1. When a provider times out or fails, runex tries the next one; if no provider succeeds, it prints an error and exits with code 1, except that when `wl-paste` exits with an error status and no later provider succeeds, runex treats the clipboard as empty and exits with code 0.
 
 **Validation:**
 

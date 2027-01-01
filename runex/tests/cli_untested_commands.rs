@@ -276,6 +276,18 @@ mod paste_clipboard {
         dir
     }
 
+    /// A directory whose programs are the given Linux providers.
+    #[cfg(not(target_os = "macos"))]
+    fn providers_dir(scripts: &[(&str, &str)]) -> TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, script) in scripts {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        dir
+    }
+
     fn paste(path: &Path) -> std::process::Output {
         Command::new(bin()).arg("paste-clipboard").env("PATH", path).output().unwrap()
     }
@@ -306,9 +318,10 @@ mod paste_clipboard {
         assert!(stderr.contains("no clipboard provider found"), "stderr: {stderr}");
     }
 
-    /// wl-paste exits non-zero when the Wayland clipboard holds nothing,
-    /// so any failing status from it reads as an empty clipboard. Every
-    /// other provider's failure is an error.
+    /// `wl-paste` exits non-zero when the Wayland clipboard holds
+    /// nothing, so its failure reads as an empty clipboard when no later
+    /// provider succeeds. Without a failed `wl-paste`, another provider's
+    /// failure is an error.
     #[test]
     fn a_failing_provider_is_an_empty_clipboard_for_wl_paste_and_an_error_otherwise() {
         let dir = provider_dir("exit 3");
@@ -322,5 +335,57 @@ mod paste_clipboard {
             assert_eq!(out.status.code(), Some(1));
             assert!(stderr.starts_with("runex paste-clipboard: "), "stderr: {stderr}");
         }
+    }
+
+    /// On an X11 session with wl-clipboard installed, `wl-paste` cannot
+    /// reach a Wayland server and the text is where `xclip` reads it.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_failing_wl_paste_hands_over_to_the_next_provider() {
+        for (next, others) in [("xclip", vec![]), ("xsel", vec![("xclip", "exit 1")])] {
+            let mut scripts = vec![("wl-paste", "exit 1"), (next, "printf 'from the next one'")];
+            scripts.extend(others);
+            let out = paste(providers_dir(&scripts).path());
+            assert_eq!(out.status.code(), Some(0), "{next}, stderr: {}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(String::from_utf8_lossy(&out.stdout), "from the next one", "{next}");
+        }
+    }
+
+    /// `xclip` fails on an empty clipboard too, and `xsel` fails without
+    /// an X server, so failures after `wl-paste`'s still count as an
+    /// empty clipboard.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_clipboard_is_empty_when_every_provider_after_a_failing_wl_paste_fails() {
+        let dir = providers_dir(&[("wl-paste", "exit 1"), ("xclip", "exit 1"), ("xsel", "exit 1")]);
+        let out = paste(dir.path());
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.stdout, b"");
+        assert_eq!(out.stderr, b"");
+    }
+
+    /// A `wl-paste` that hangs says nothing about the clipboard: the next
+    /// provider is tried, and its failure is an error.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_wl_paste_that_times_out_is_followed_by_the_next_provider_and_never_reads_as_empty() {
+        let hangs = ("wl-paste", "exec /bin/sleep 30");
+        let found = paste(providers_dir(&[hangs, ("xclip", "printf x11")]).path());
+        assert_eq!(found.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&found.stderr));
+        assert_eq!(found.stdout, b"x11");
+
+        let failed = paste(providers_dir(&[hangs, ("xclip", "exit 1")]).path());
+        assert_eq!(failed.status.code(), Some(1));
+        assert_eq!(failed.stdout, b"");
+        let stderr = String::from_utf8_lossy(&failed.stderr);
+        assert!(stderr.starts_with("runex paste-clipboard: "), "stderr: {stderr}");
+    }
+
+    /// A `wl-paste` that succeeds is the answer, whatever `xclip` holds.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_wl_paste_that_succeeds_is_not_followed_by_another_provider() {
+        let dir = providers_dir(&[("wl-paste", "printf wayland"), ("xclip", "printf x11")]);
+        assert_eq!(paste(dir.path()).stdout, b"wayland");
     }
 }
