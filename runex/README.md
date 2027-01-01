@@ -30,6 +30,8 @@ exec $SHELL
 gst<Space>        # expands to: git status
 ```
 
+`exec $SHELL` is for bash and zsh. In PowerShell 7 run the profile reload command printed by `runex init`, in nushell run `exec nu`, and with Clink open a new cmd window.
+
 ## Documentation
 
 - README: <https://github.com/ShortArrow/runex#readme>
