@@ -1,7 +1,8 @@
 //! What the subcommands no other test runs do today: `precache`,
 //! `timings`, `paste-clipboard`, and the two paths of `hook` that skip
-//! expansion. Each test states the behaviour as it is, so a change to
-//! it shows up here first.
+//! expansion. The sentences behind these tests are in
+//! `docs/config-reference.md`: "`[precache]` (deprecated)",
+//! "`runex timings`", "`[keybind.paste_intercept]`" and "Length limits".
 
 use std::io::Write;
 use std::path::Path;

@@ -1,7 +1,9 @@
 //! What `which`, `which --why`, `which --json` and `expand --dry-run`
 //! print for each reason a matching rule is passed over, and what
 //! `expand` prints for a per-shell expansion and for a cursor
-//! placeholder.
+//! placeholder. The sentences behind these tests are in
+//! `docs/config-reference.md`, "Reasons a rule is skipped" and
+//! "Per-shell form".
 
 use std::io::Write;
 use std::path::Path;
@@ -143,9 +145,9 @@ fn a_rule_without_an_entry_for_the_shell_is_skipped_and_the_token_passes_through
 #[test]
 fn a_rule_that_is_blank_without_its_placeholder_is_skipped() {
     let f = fixture();
-    assert!(
-        stdout(&f, &["which", "bl", "--why", "--shell", "bash"])
-            .ends_with("\n  rule #3 skipped: expand is blank once {} is removed\n")
+    assert_eq!(
+        stdout(&f, &["which", "bl", "--why", "--shell", "bash"]),
+        "bl  [skipped: expand is blank]\n  rule #3 skipped: expand is blank once {} is removed\n"
     );
     assert_eq!(
         stdout(&f, &["expand", "--token", "bl", "--dry-run", "--shell", "bash"]),
