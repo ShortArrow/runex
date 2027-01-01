@@ -388,4 +388,42 @@ mod paste_clipboard {
         let dir = providers_dir(&[("wl-paste", "printf wayland"), ("xclip", "printf x11")]);
         assert_eq!(paste(dir.path()).stdout, b"wayland");
     }
+
+    /// The real programs on an X11 display with no Wayland server. Runs
+    /// in the CI job `clipboard-x11`; by hand, under `xvfb-run -a` with
+    /// `-- --ignored`.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    #[ignore = "needs an X11 display without Wayland, wl-paste, xclip and xsel"]
+    fn text_copied_on_x11_is_pasted_though_the_real_wl_paste_fails() {
+        let copied = "git status  # from X11";
+        let mut xclip = Command::new("xclip")
+            .args(["-selection", "clipboard", "-in"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("xclip starts");
+        xclip.stdin.take().unwrap().write_all(copied.as_bytes()).unwrap();
+        assert!(xclip.wait().unwrap().success(), "xclip puts the text on the clipboard");
+
+        let wl_paste = Command::new("wl-paste").env_remove("WAYLAND_DISPLAY").output().expect("wl-paste starts");
+        assert_eq!(wl_paste.status.code(), Some(1), "wl-paste cannot reach a Wayland server");
+
+        for next in ["xclip", "xsel"] {
+            let dir = tempfile::tempdir().unwrap();
+            for program in ["wl-paste", next] {
+                let real = which::which(program).unwrap();
+                std::os::unix::fs::symlink(real, dir.path().join(program)).unwrap();
+            }
+            let out = Command::new(bin())
+                .arg("paste-clipboard")
+                .env("PATH", dir.path())
+                .env_remove("WAYLAND_DISPLAY")
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(0), "{next}, stderr: {}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(String::from_utf8_lossy(&out.stdout), copied, "{next}");
+        }
+    }
 }

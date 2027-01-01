@@ -14,9 +14,7 @@
 //!   running under WSLg) and falls back to `powershell.exe Get-Clipboard`
 //!   so users without a GUI session can still paste from Windows.
 //! - Linux: `wl-paste` → `xclip -selection clipboard -o` →
-//!   `xsel --clipboard --output`. First successful one wins. When
-//!   `wl-paste` exits with an error status and no later one succeeds,
-//!   the clipboard counts as empty.
+//!   `xsel --clipboard --output`. First successful one wins.
 //! - macOS: `pbpaste` (always available on stock macOS).
 //!
 //! Each external command is given a 500 ms cap (poll `try_wait` 50× at
@@ -173,17 +171,12 @@ fn read_raw() -> Result<String, ClipboardError> {
 #[cfg(unix)]
 fn read_raw() -> Result<String, ClipboardError> {
     let mut last_err: Option<ClipboardError> = None;
-    let mut may_be_empty = false;
     for provider in providers() {
         match try_provider(provider) {
-            Ok(Some(text)) => return Ok(strip_bom(text)),
-            Ok(None) => may_be_empty = true,
+            Ok(text) => return Ok(strip_bom(text)),
             Err(ClipboardError::NoProvider) => continue, // command not found
             Err(e) => last_err = Some(e),
         }
-    }
-    if may_be_empty {
-        return Ok(String::new());
     }
     Err(last_err.unwrap_or(ClipboardError::NoProvider))
 }
@@ -225,11 +218,8 @@ fn is_wsl() -> bool {
     })
 }
 
-/// Run one provider. `Ok(None)` is a failure that may only mean an empty
-/// clipboard: `wl-paste` exits 1 both when nothing is copied and when it
-/// cannot reach a Wayland server, so the next provider has to decide.
 #[cfg(unix)]
-fn try_provider(provider: (&str, Vec<&str>)) -> Result<Option<String>, ClipboardError> {
+fn try_provider(provider: (&str, Vec<&str>)) -> Result<String, ClipboardError> {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
@@ -264,15 +254,17 @@ fn try_provider(provider: (&str, Vec<&str>)) -> Result<Option<String>, Clipboard
 
     let output = child.wait_with_output()?;
     if !output.status.success() {
+        // wl-paste exits 1 when nothing is on the Wayland clipboard;
+        // treat that like an empty clipboard rather than escalating.
         if cmd == "wl-paste" {
-            return Ok(None);
+            return Ok(String::new());
         }
         return Err(ClipboardError::Io(io::Error::other(
             format!("{cmd} exited with status {}", output.status),
         )));
     }
 
-    decode(&output.stdout).map(Some)
+    decode(&output.stdout)
 }
 
 #[cfg(unix)]
