@@ -339,3 +339,29 @@ fn code_blocks_keep_aligned_values_and_option_lines() {
         vec![vec!["key    = \"ll\"".to_string()], vec!["--json".to_string(), "runex add <key>".to_string()]]
     );
 }
+
+/// A file and line number in a living document goes stale with the next
+/// edit of that file, and nothing notices.
+/// `every_relative_link_and_anchor_resolves` fails when a linked heading
+/// is renamed or removed; it cannot tell whether the section still says
+/// the same thing. The changelog and the decision records are exempt.
+#[test]
+fn no_living_document_names_a_line_by_its_number() {
+    let reference = regex_lite::Regex::new(r"\b(?:[\w.-]+\.(?:md|rs|sh|yml|toml)|CR|SU|RM|PRD):[0-9]+|\bCHANGELOG ~[0-9]+").unwrap();
+    let problems: Vec<String> = markdown_files()
+        .iter()
+        .filter(|d| !d.starts_with("docs/decisions") && *d != Path::new("CHANGELOG.md"))
+        .flat_map(|d| {
+            let src = std::fs::read_to_string(repo_root().join(d)).unwrap();
+            lines_with_fences(&src)
+                .into_iter()
+                .filter(|l| !l.in_fence)
+                .flat_map(|l| {
+                    let at = format!("{}:{}", d.display(), l.number);
+                    reference.find_iter(l.text).map(|m| format!("{at}: {}", m.as_str())).collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(problems.is_empty(), "name the heading or the function instead:\n{}", problems.join("\n"));
+}

@@ -206,13 +206,13 @@ $ runex doctor
 | `integration:clink` | ディスク上の `runex.lua` が、このバイナリの出力と一致するか。runex を更新すると一致しなくなる |
 | `effective_search_path`（Windows のみ） | `when_command_exists` の解決に使う PATH。`+user` と `+system` は、継承した PATH が不完全だったときにレジストリから補った件数。clink が起動した cmd セッションでは、継承した PATH が不完全になることがある |
 
-WARN の行には、直すためのコマンドが必ず書かれています。`runex doctor` 自身はファイルを編集しません。
+一部の WARN の行は問題を説明するだけで、コマンドを示しません。シェル連携とキャッシュの WARN の多くは、実行するコマンドを示します。`runex doctor` 自身はファイルを編集しません。
 
 ## トラブルシューティング
 
 トリガーキーを押しても展開されず、スペースが入るだけのときは次の順で確認します。
 
-1. `runex doctor` を実行する。WARN の行に直し方が書いてある。
+1. `runex doctor` を実行する。WARN の行によっては問題を説明するだけで、直し方を示さない。
 2. **`runex hook` が `unrecognized subcommand` で失敗する。** `PATH` で先に見つかる別の `runex` が、連携スクリプトの想定より古い。`which runex` と `runex version` でどのバイナリが応答したかを確認し、古い方を削除または更新する。連携スクリプトはフックが失敗すると通常のスペースを入れるので、キー束縛の不具合に見える。
 3. **runex を更新したら clink で展開されなくなった。** `runex.lua` は自動では更新されない。`runex init clink` を実行し、新しい cmd ウィンドウを開く。`runex doctor` では `integration:clink: outdated` と表示される。
 4. **`lsd` を入れているのに、clink で `command:lsd not found` と出る。** clink が起動した cmd セッションは、不完全な PATH を継承することがある。runex はレジストリのユーザーとシステムの `Environment\Path` から PATH を補う。どちらにも無いディレクトリは、どちらかに自分で追加する。
