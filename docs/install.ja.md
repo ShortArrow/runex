@@ -41,7 +41,7 @@ paru -S runex-bin   # または yay -S runex-bin
 
 ## GitHub リリースのアーカイブ
 
-各 [GitHub リリース](https://github.com/ShortArrow/runex/releases) には、ターゲットごとに 1 つずつアーカイブが添付されています。ターゲットは `.github/workflows/release.yml` で定義しています。
+各 [GitHub リリース](https://github.com/ShortArrow/runex/releases) には、ターゲットごとに 1 つずつアーカイブが添付されています。ターゲットは `.github/workflows/release.yml` で定義しています。v0.1.21 より後のリリースのアーカイブには、トップレベルに実行ファイルの `runex`（Windows では `runex.exe`）、`LICENSE`、`THIRD_PARTY_LICENSES.md` が含まれます。
 
 | ターゲット | アーカイブ |
 |---|---|
