@@ -120,6 +120,7 @@ visible as a one-line commit reviewable like any other change.
 - Comments in a code block may be translated or left out.
 - A description without a comment marker may be translated when three or more spaces separate it from the command.
 - Content in `text` code blocks may be translated freely.
+- A Markdown document does not point to a place in another file by line number; link to the heading or name the function instead. `CHANGELOG.md`, `docs/decisions/` and code blocks are exempt. `runex/tests/docs_structure.rs` rejects common forms such as a file name followed by a colon and a number.
 - `runex/tests/docs_structure.rs` checks the links, the heading levels and what is left of the code blocks without those parts. It does not check external links or whether a translation is right.
 
 ### Test discipline (TDD)

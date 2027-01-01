@@ -206,13 +206,13 @@ The rows that concern setup:
 | `integration:clink` | Whether `runex.lua` on disk matches what this binary would write. Differs after upgrading runex. |
 | `effective_search_path` (Windows only) | The PATH used to resolve `when_command_exists`. `+user` and `+system` count entries added from the registry when the inherited PATH was incomplete, which happens in cmd sessions started by clink. |
 
-Every WARN names the command that fixes it. `runex doctor` itself never edits a file.
+Some WARN rows explain the problem without naming a command. Shell integration and cache warnings usually name a command to run. `runex doctor` itself never edits a file.
 
 ## Troubleshooting
 
 The trigger key inserts a plain space instead of expanding:
 
-1. Run `runex doctor`. Every WARN row names its fix.
+1. Run `runex doctor`. Some WARN rows explain the problem without naming a fix.
 2. **`runex hook` fails with `unrecognized subcommand`.** Another `runex` binary earlier on `PATH` is older than the integration expects. `which runex` and `runex version` show which binary answered; remove or upgrade the old one. The integration inserts a plain space on any hook error, which makes this look like a broken key binding.
 3. **clink stopped expanding after a runex upgrade.** `runex.lua` is not refreshed automatically. Run `runex init clink` and open a new cmd window. `runex doctor` reports this as `integration:clink: outdated`.
 4. **clink reports `command:lsd not found` although `lsd` is installed.** A cmd session started by clink can inherit an incomplete PATH. runex adds the registry's user and system `Environment\Path` entries; a directory outside both has to be added to one of them.
