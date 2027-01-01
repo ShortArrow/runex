@@ -109,6 +109,20 @@ pub enum Cause {
     Export(String),
 }
 
+/// What a shell did with a second Enter, sent after the line before it
+/// timed out. It tells a shell that lost the first Enter from one that
+/// no longer reads keys.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecondEnter {
+    /// The line ran: its token was printed.
+    RanTheLine,
+    /// Something was printed, but not the line's token.
+    PrintedSomethingElse,
+    /// Nothing was printed within `step_timeout`, or the Enter could
+    /// not be sent.
+    PrintedNothing,
+}
+
 /// Why [`PtySession::spawn`] could not hand back a ready session, or
 /// why [`PtySession::expect_regex`] did not see its needle. Its
 /// `Debug` form is what a failed `.expect(..)` prints, so it carries
@@ -120,13 +134,21 @@ pub struct StepError {
     pub cause: Cause,
     /// Time from launch to the failure.
     pub elapsed: Duration,
-    /// The last [`TRANSCRIPT_TAIL`] bytes the shell printed since launch.
+    /// Time from launch to the last output before the failure; `None`
+    /// if nothing was printed.
+    pub last_output: Option<Duration>,
+    /// Set only when a line of [`PtySession::send_line_synced`] timed
+    /// out. The step has failed whatever it says.
+    pub second_enter: Option<SecondEnter>,
+    /// The last [`TRANSCRIPT_TAIL`] bytes the shell printed since launch,
+    /// including what it printed after the second Enter.
     pub output: String,
 }
 
 impl std::fmt::Debug for StepError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "step {:?} failed {:.1?} after launch: {:?}", self.step, self.elapsed, self.cause)?;
+        writeln!(f, "last output before that, after launch: {:.1?}; second Enter: {:?}", self.last_output, self.second_enter)?;
         write!(f, "output since launch: {:?}", self.output)
     }
 }
@@ -162,6 +184,8 @@ impl PtySession {
             step: "launch".to_string(),
             cause: Cause::Launch(e.to_string()),
             elapsed: started.elapsed(),
+            last_output: None,
+            second_enter: None,
             output: String::new(),
         })?;
         let _ = session.get_process_mut().set_window_size(240, 60);
@@ -177,17 +201,24 @@ impl PtySession {
         })
     }
 
-    /// A [`StepError`] for `step`, with the tail of the transcript.
-    fn failure(&self, step: &str, cause: Cause) -> StepError {
+    /// The last [`TRANSCRIPT_TAIL`] bytes of the transcript.
+    fn transcript_tail(&self) -> String {
         let mut from = self.transcript.len().saturating_sub(TRANSCRIPT_TAIL);
         while !self.transcript.is_char_boundary(from) {
             from += 1;
         }
+        self.transcript[from..].to_string()
+    }
+
+    /// A [`StepError`] for `step`, with the tail of the transcript.
+    fn failure(&self, step: &str, cause: Cause) -> StepError {
         StepError {
             step: step.to_string(),
             cause,
             elapsed: self.started.elapsed(),
-            output: self.transcript[from..].to_string(),
+            last_output: self.last_output.map(|t| t.duration_since(self.started)),
+            second_enter: None,
+            output: self.transcript_tail(),
         }
     }
 
@@ -240,7 +271,29 @@ impl PtySession {
         };
         self.write_line(&format!("{s}{sep}{printer}"))
             .map_err(|e| self.failure(s, Cause::Write(e.to_string())))?;
-        self.read_until(&joined, self.step_timeout).map_err(|cause| self.failure(s, cause))
+        self.read_until(&joined, self.step_timeout).map_err(|cause| {
+            let timed_out = matches!(cause, Cause::Timeout(_));
+            let mut failure = self.failure(s, cause);
+            if timed_out {
+                failure.second_enter = Some(self.press_enter_again(&joined));
+                failure.output = self.transcript_tail();
+            }
+            failure
+        })
+    }
+
+    /// Send one more Enter after a line timed out and say what the
+    /// shell did with it. `token` is what the line prints when it runs.
+    fn press_enter_again(&mut self, token: &str) -> SecondEnter {
+        let before = self.transcript.len();
+        let ran = self.enter().is_some() && self.read_until(token, self.step_timeout).is_ok();
+        if ran {
+            SecondEnter::RanTheLine
+        } else if self.transcript.len() > before {
+            SecondEnter::PrintedSomethingElse
+        } else {
+            SecondEnter::PrintedNothing
+        }
     }
 
     /// Send `s` *without* a trailing Enter. Used when a test wants to
@@ -655,16 +708,50 @@ mod step_error_tests {
         assert!(err.output.contains("typed"), "{err:?}");
     }
 
+    /// Run `script` with sh under a PTY whose echo is off, and send it
+    /// one synced line it does not answer.
+    fn unanswered_line(script: &str) -> StepError {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let path = dir.path().join("shell.sh");
+        std::fs::write(&path, format!("stty -echo; echo ready; {script}")).expect("the script is written");
+        let mut session = PtySession::launch(&format!("sh {}", path.display())).expect("sh runs under a PTY");
+        session.expect_regex("ready").expect("the script starts");
+        session.step_timeout = Duration::from_millis(200);
+        session.send_line_synced("true", "; ", "echo ").expect_err("the script does not run the first line")
+    }
+
+    #[test]
+    fn a_line_that_runs_on_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line(r#"read -r line; read -r empty; eval "$line"; read -r end"#);
+        assert!(matches!(err.cause, Cause::Timeout(_)), "{err:?}");
+        assert_eq!(err.second_enter, Some(SecondEnter::RanTheLine), "{err:?}");
+    }
+
+    #[test]
+    fn a_shell_that_only_prints_on_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line("read -r line; read -r empty; echo prompt; read -r end");
+        assert_eq!(err.second_enter, Some(SecondEnter::PrintedSomethingElse), "{err:?}");
+        assert!(err.output.contains("prompt"), "{err:?}");
+    }
+
+    #[test]
+    fn a_shell_that_ignores_the_second_enter_is_reported_as_such() {
+        let err = unanswered_line("read -r line; read -r empty; read -r end");
+        assert_eq!(err.second_enter, Some(SecondEnter::PrintedNothing), "{err:?}");
+    }
+
     #[test]
     fn the_failure_message_names_the_step_the_cause_and_the_output() {
         let err = StepError {
             step: "function prompt { 'p' }".to_string(),
             cause: Cause::Timeout(DEFAULT_TIMEOUT),
             elapsed: Duration::from_millis(6200),
+            last_output: Some(Duration::from_millis(1100)),
+            second_enter: Some(SecondEnter::PrintedNothing),
             output: "PowerShell 7\r\n".to_string(),
         };
         let message = format!("{err:?}");
-        for part in ["function prompt { 'p' }", "Timeout(5s)", "6.2s", r#""PowerShell 7\r\n""#] {
+        for part in ["function prompt { 'p' }", "Timeout(5s)", "6.2s", "1.1s", "PrintedNothing", r#""PowerShell 7\r\n""#] {
             assert!(message.contains(part), "{part:?} missing from {message}");
         }
     }
