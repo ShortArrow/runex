@@ -32,12 +32,12 @@ expand = "{}"
 [[abbr]]
 key = "ls"
 expand = "never"
-when_command_exists = ["lsd", "runex-no-such-command"]
+when_command_exists = ["runex-test-tool", "runex-no-such-command"]
 
 [[abbr]]
 key = "ls"
-expand = "lsd -l"
-when_command_exists = ["lsd"]
+expand = "runex-test-tool -l"
+when_command_exists = ["runex-test-tool"]
 
 [[abbr]]
 key = "cur"
@@ -91,18 +91,19 @@ struct Fixture {
     installed: TempDir,
 }
 
-/// `CONFIG` on disk, and a directory where `lsd` is installed.
+/// `CONFIG` on disk, and a directory where `runex-test-tool` is installed.
+/// No machine has a program of that name, so it is found only there.
 fn fixture() -> Fixture {
     let mut config = NamedTempFile::new().unwrap();
     config.write_all(CONFIG.as_bytes()).unwrap();
     config.flush().unwrap();
     let installed = tempfile::tempdir().unwrap();
-    let lsd = installed.path().join(if cfg!(windows) { "lsd.exe" } else { "lsd" });
-    std::fs::write(&lsd, b"").unwrap();
+    let tool = installed.path().join(if cfg!(windows) { "runex-test-tool.exe" } else { "runex-test-tool" });
+    std::fs::write(&tool, b"").unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&lsd, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     Fixture { config, installed }
 }
@@ -196,23 +197,23 @@ fn a_failed_condition_lists_found_and_missing_commands_before_the_rule_that_matc
     let f = fixture();
     assert_eq!(
         stdout(&f, &["which", "ls", "--why", "--shell", "bash"]),
-        "ls  ->  lsd -l\n  rule #4 skipped: when_command_exists [lsd: found, runex-no-such-command: NOT FOUND]\n  rule #5 matched\n  condition: when_command_exists 'lsd' -> found\n"
+        "ls  ->  runex-test-tool -l\n  rule #4 skipped: when_command_exists [runex-test-tool: found, runex-no-such-command: NOT FOUND]\n  rule #5 matched\n  condition: when_command_exists 'runex-test-tool' -> found\n"
     );
     assert_eq!(
         stdout(&f, &["expand", "--token", "ls", "--dry-run", "--shell", "bash"]),
-        "token: ls\nrule #4 skipped: when_command_exists\n  lsd: found\n  runex-no-such-command: NOT FOUND\nmatched rule #5 (key = 'ls')\nconditions:\n  when_command_exists 'lsd': found\nresult: expanded  ->  lsd -l\n"
+        "token: ls\nrule #4 skipped: when_command_exists\n  runex-test-tool: found\n  runex-no-such-command: NOT FOUND\nmatched rule #5 (key = 'ls')\nconditions:\n  when_command_exists 'runex-test-tool': found\nresult: expanded  ->  runex-test-tool -l\n"
     );
     assert_eq!(
         json(&f, &["which", "ls", "--shell", "bash"]),
         serde_json::json!({
             "result": "expanded",
             "key": "ls",
-            "expansion": "lsd -l",
+            "expansion": "runex-test-tool -l",
             "rule_index": 5,
-            "satisfied_conditions": ["lsd"],
+            "satisfied_conditions": ["runex-test-tool"],
             "skipped": [[4, {
                 "reason": "condition_failed",
-                "found_commands": ["lsd"],
+                "found_commands": ["runex-test-tool"],
                 "missing_commands": ["runex-no-such-command"],
             }]],
         })

@@ -21,7 +21,8 @@ fn write_config(toml: &str) -> NamedTempFile {
 }
 
 /// A directory holding an empty executable for each name, to stand in
-/// for installed commands through `--path-prepend`.
+/// for installed commands through `--path-prepend`. Use names no machine
+/// has, or the real program is found when the directory is ignored.
 fn fake_bin_dir(cmds: &[&str]) -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     for cmd in cmds {
@@ -64,13 +65,13 @@ const TWO_CONDITIONS: &str = r#"version = 1
 
 [[abbr]]
 key = "ls"
-expand = "lsd"
-when_command_exists = ["lsd"]
+expand = "runex-test-tool"
+when_command_exists = ["runex-test-tool"]
 
 [[abbr]]
 key = "zip"
 expand = "7z a"
-when_command_exists = ["7z", "lsd"]
+when_command_exists = ["7z", "runex-test-tool"]
 
 [[abbr]]
 key = "gcm"
@@ -86,7 +87,7 @@ fn precache_list_commands_prints_each_named_command_once_without_a_newline() {
     assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
     let mut names: Vec<&str> = out.stdout.split(',').collect();
     names.sort_unstable();
-    assert_eq!(names, ["7z", "lsd"], "stdout: {:?}", out.stdout);
+    assert_eq!(names, ["7z", "runex-test-tool"], "stdout: {:?}", out.stdout);
 }
 
 #[test]
@@ -112,13 +113,13 @@ fn cache_json(stdout: &str, prefix: &str, suffix: &str) -> serde_json::Value {
 fn precache_resolved_takes_the_callers_word_for_which_commands_exist() {
     let config = write_config(TWO_CONDITIONS);
     let out = run(
-        &["precache", "--shell", "bash", "--resolved", "lsd=1,7z=0,extra=1"],
+        &["precache", "--shell", "bash", "--resolved", "runex-test-tool=1,7z=0,extra=1"],
         config.path(),
         None,
     );
     assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
     let cache = cache_json(&out.stdout, "export RUNEX_CMD_CACHE_V1='", "'");
-    assert_eq!(cache["commands"], serde_json::json!({ "lsd": true, "7z": false }));
+    assert_eq!(cache["commands"], serde_json::json!({ "runex-test-tool": true, "7z": false }));
     let fingerprint = cache["fingerprint"].as_str().expect("fingerprint is a string");
     assert!(
         !fingerprint.is_empty() && fingerprint.chars().all(|c| c.is_ascii_hexdigit()),
@@ -129,20 +130,20 @@ fn precache_resolved_takes_the_callers_word_for_which_commands_exist() {
 #[test]
 fn precache_looks_commands_up_itself_and_writes_the_statement_in_the_shells_syntax() {
     let config = write_config(TWO_CONDITIONS);
-    let installed = fake_bin_dir(&["lsd"]);
+    let installed = fake_bin_dir(&["runex-test-tool"]);
     let found = serde_json::json!(true);
 
     let pwsh = run(&["precache", "--shell", "pwsh"], config.path(), Some(installed.path()));
     assert_eq!(pwsh.code, Some(0), "stderr: {}", pwsh.stderr);
-    assert_eq!(cache_json(&pwsh.stdout, "$env:RUNEX_CMD_CACHE_V1='", "'")["commands"]["lsd"], found);
+    assert_eq!(cache_json(&pwsh.stdout, "$env:RUNEX_CMD_CACHE_V1='", "'")["commands"]["runex-test-tool"], found);
 
     let nu = run(&["precache", "--shell", "nu"], config.path(), Some(installed.path()));
     assert_eq!(nu.code, Some(0), "stderr: {}", nu.stderr);
-    assert_eq!(cache_json(&nu.stdout, "$env.RUNEX_CMD_CACHE_V1 = '", "'")["commands"]["lsd"], found);
+    assert_eq!(cache_json(&nu.stdout, "$env.RUNEX_CMD_CACHE_V1 = '", "'")["commands"]["runex-test-tool"], found);
 
     let zsh = run(&["precache", "--shell", "zsh"], config.path(), Some(installed.path()));
     assert_eq!(zsh.code, Some(0), "stderr: {}", zsh.stderr);
-    assert_eq!(cache_json(&zsh.stdout, "export RUNEX_CMD_CACHE_V1='", "'")["commands"]["lsd"], found);
+    assert_eq!(cache_json(&zsh.stdout, "export RUNEX_CMD_CACHE_V1='", "'")["commands"]["runex-test-tool"], found);
 }
 
 #[test]
@@ -169,7 +170,7 @@ fn timings_prints_a_table_with_the_load_and_resolve_phases_and_a_total() {
 #[test]
 fn timings_json_reports_each_command_lookup_of_the_timed_key() {
     let config = write_config(TWO_CONDITIONS);
-    let installed = fake_bin_dir(&["lsd"]);
+    let installed = fake_bin_dir(&["runex-test-tool"]);
     let out = run(&["--json", "timings", "ls", "--shell", "bash"], config.path(), Some(installed.path()));
     assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
     let v: serde_json::Value = serde_json::from_str(&out.stdout).expect("timings --json prints JSON");
@@ -178,7 +179,7 @@ fn timings_json_reports_each_command_lookup_of_the_timed_key() {
     assert!(v["total_us"].is_number());
     let calls = v["command_exists_calls"].as_array().unwrap();
     assert_eq!(calls.len(), 1, "calls: {calls:?}");
-    assert_eq!(calls[0]["command"], "lsd");
+    assert_eq!(calls[0]["command"], "runex-test-tool");
     assert_eq!(calls[0]["found"], true);
 }
 
@@ -196,7 +197,7 @@ fn timings_without_a_key_times_every_key_in_the_config() {
         .collect();
     looked_up.sort_unstable();
     looked_up.dedup();
-    assert_eq!(looked_up, ["7z", "lsd"], "the conditions of `ls` and `zip` are both evaluated");
+    assert_eq!(looked_up, ["7z", "runex-test-tool"], "the conditions of `ls` and `zip` are both evaluated");
 }
 
 #[test]
