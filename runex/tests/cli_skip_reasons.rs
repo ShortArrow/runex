@@ -54,6 +54,36 @@ expand = "mix"
 [[abbr]]
 key = "mix"
 expand = { pwsh = "p" }
+
+[[abbr]]
+key = "gone"
+expand = "gone"
+
+[[abbr]]
+key = "gone"
+expand = "x"
+when_command_exists = ["runex-no-such-command"]
+
+[[abbr]]
+key = "poblank"
+expand = { pwsh = "p" }
+
+[[abbr]]
+key = "poblank"
+expand = "{}"
+
+[[abbr]]
+key = "loopblank"
+expand = "loopblank"
+
+[[abbr]]
+key = "loopblank"
+expand = "{}"
+
+[[abbr]]
+key = "big{number}"
+expand = "cd {number}"
+number = "12345678901234567890123456789012"
 "#;
 
 struct Fixture {
@@ -198,6 +228,29 @@ fn a_self_loop_and_a_missing_shell_entry_share_one_headline() {
         stdout(&f, &["which", "mix", "--why", "--shell", "bash"]),
         "mix  [skipped: self-loop or no entry for current shell]\n  rule #8 skipped: key == expand (self-loop)\n  rule #9 skipped: no expand entry for current shell\n"
     );
+}
+
+/// The first line `which` prints when every matching rule is skipped,
+/// for each row of the list in "Reasons a rule is skipped".
+#[test]
+fn each_combination_of_reasons_has_the_documented_first_line() {
+    let f = fixture();
+    for (token, rest) in [
+        ("gone", "[skipped: runex-no-such-command not found]"),
+        ("same", "[no-op: key and expansion are identical]"),
+        ("loopblank", "[no-op: key and expansion are identical]"),
+        ("big128", "[no-op: key and expansion are identical]"),
+        ("po", "[skipped: no entry for current shell]"),
+        ("mix", "[skipped: self-loop or no entry for current shell]"),
+        ("bl", "[skipped: expand is blank]"),
+        ("poblank", "[skipped: no entry for current shell]"),
+    ] {
+        assert_eq!(
+            stdout(&f, &["which", token, "--shell", "bash"]),
+            format!("{token}  {rest}\n"),
+            "token: {token}"
+        );
+    }
 }
 
 // ─── expand ──────────────────────────────────────────────────────────────────

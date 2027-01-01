@@ -1,6 +1,6 @@
-//! What the subcommands no other test runs do today: `precache`,
-//! `timings`, `paste-clipboard`, and the two paths of `hook` that skip
-//! expansion. The sentences behind these tests are in
+//! The output of `precache`, `timings` and `paste-clipboard`, and the
+//! two paths of `hook` that skip expansion. `tests/cli_integration.rs`
+//! also runs `precache`, `timings` and both `hook` paths. The sentences behind these tests are in
 //! `docs/config-reference.md`: "`[precache]` (deprecated)",
 //! "`runex timings`", "`[keybind.paste_intercept]`" and "Length limits".
 

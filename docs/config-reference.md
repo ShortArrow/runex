@@ -550,7 +550,7 @@ When every matching rule is skipped, the first line printed by `runex which` dep
 
 - any rule with a missing command: `<token>  [skipped: <commands> not found]`
 - only self-loops, including a rendering over 4096 bytes: `<token>  [no-op: key and expansion are identical]`
-- no entry for the shell: `<token>  [skipped: no entry for current shell]`
+- only missing entries for the current shell: `<token>  [skipped: no entry for current shell]`
 - both a self-loop and a missing shell entry: `<token>  [skipped: self-loop or no entry for current shell]`
 - only blank expansions: `<token>  [skipped: expand is blank]`
 
