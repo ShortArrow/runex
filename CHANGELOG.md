@@ -146,6 +146,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
+- pwsh PTY tests no longer time out on the first line they send,
+  because sh runs `stty -icrnl` before pwsh.
 - CI lints the Dockerfiles with hadolint. Both Dockerfiles run their
   `RUN` steps under `pipefail`, so a failed download fails the build,
   and the VHS demo image is pinned to v0.12.1.
