@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `THIRD_PARTY_LICENSES.md` now contains the license texts of the crates
+  compiled into the released executables. It used to name only
+  option-ext.
 - Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
   U+2029 from printed values, causing affected `when_command_exists`
   names to miss the cache and be looked up again.
