@@ -692,6 +692,11 @@ platform and attaches archives to the auto-created GitHub release.
 | aarch64-apple-darwin           | macos-latest    | tar.gz  |
 | aarch64-linux-android (Termux) | ubuntu-latest   | tar.gz  |
 
+The release workflow uses `packaging/archive/build-archive.sh` to pack
+each archive and `packaging/archive/check-archive.sh` to open it and
+verify the executable and license files. A failing check stops the
+release.
+
 Workflow hardening:
 
 - Top-level `permissions: contents: read`. Only the `release` job gets
