@@ -108,3 +108,16 @@ fn space_without_matching_abbr_inserts_a_plain_space() {
         "no abbreviation is configured, so nothing may have expanded"
     );
 }
+
+/// A line typed before pwsh has switched the terminal to its own input
+/// mode still runs. PSReadLine ignores a line that ends in LF, and a
+/// terminal left in its default mode turns Enter's CR into LF.
+#[test]
+fn a_line_typed_before_pwsh_is_ready_runs() {
+    if !shell_available("pwsh") {
+        eprintln!("skipping: pwsh not available");
+        return;
+    }
+    PtySession::run_line_before_ready(PtyShell::Pwsh, "$null", "; ", "Write-Host ")
+        .expect("the line runs although it was typed early");
+}
