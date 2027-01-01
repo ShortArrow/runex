@@ -102,17 +102,15 @@ jobs:
           RUNEX_GIT_COMMIT: ${{ github.sha }}
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
 
-      - name: Package (tar.gz)
-        if: matrix.archive == 'tar.gz'
+      - name: Package the archive and open it again
+        # THIRD_PARTY_LICENSES.md asks for both files to go with a binary.
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EXECUTABLE: ${{ matrix.archive == 'zip' && 'runex.exe' || 'runex' }}
         run: |
-          cd target/${{ matrix.target }}/release
-          tar czf ../../../runex-${{ matrix.target }}.tar.gz runex
-
-      - name: Package (zip)
-        if: matrix.archive == 'zip'
-        shell: pwsh
-        run: |
-          Compress-Archive -Path target/${{ matrix.target }}/release/runex.exe -DestinationPath runex-${{ matrix.target }}.zip
+          archive="$(bash packaging/archive/build-archive.sh "target/$TARGET/release/$EXECUTABLE" "$TARGET" .)"
+          bash packaging/archive/check-archive.sh "$archive"
 
       - name: Package (deb) and install it with apt
         # The package is what pkg.shortarrow.jp indexes from this

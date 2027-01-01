@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- GitHub release archives now include `LICENSE` and
+  `THIRD_PARTY_LICENSES.md` beside the executable.
 - Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
   U+2029 from printed values, causing affected `when_command_exists`
   names to miss the cache and be looked up again.
