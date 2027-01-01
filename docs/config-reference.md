@@ -117,6 +117,8 @@ nu = "ctrl-v"   # Ctrl+V reads the system clipboard via `runex paste-clipboard`
 
 Each external command has a 500 ms timeout. Maximum clipboard size is 1 MiB. Empty clipboard → empty stdout (the binding's `is-empty` check no-ops the insert).
 
+`runex paste-clipboard` prints the clipboard text as UTF-8 and adds no line break and drops no trailing spaces itself. On Linux, WSL and macOS it drops a leading byte order mark. If no provider is found there, or Windows cannot open the clipboard, it prints “no clipboard provider found” on stderr and exits with code 1. If a provider times out, or one other than `wl-paste` fails, runex tries the next one; if none succeeds, it prints an error and exits with code 1. If `wl-paste` exits with an error status, runex treats the clipboard as empty and exits with code 0.
+
 **Validation:**
 
 - `paste_intercept` set on `default` / `bash` / `zsh` / `pwsh` is rejected by `runex doctor` and `parse_config` — those shells don't have the paste-mid-trigger problem and don't need a workaround.
@@ -137,6 +139,8 @@ Each external command has a 500 ms timeout. Maximum clipboard size is 1 MiB. Emp
 > `runex doctor --strict` warns when it is present. Remove the section from your config to silence the warning.
 
 Earlier versions used the shell integration to populate a per-session command-existence cache at rc/profile time. With the move to the [`runex hook`](#how-shell-integration-works) per-keystroke RPC, `when_command_exists` is now evaluated against `which::which` (and the optional `--path-prepend` directory) every time the hook fires. The section's `path_only` field is read only by `runex precache --list-commands`, which prints nothing when it is `true`; no shell integration calls that mode. One trace of the old layer remains: if the environment holds a `RUNEX_CMD_CACHE_V1` value printed by `runex precache` whose fingerprint (`PATH`, the config's modification time and the shell) still matches, a command that cache recorded as present counts as present without a lookup.
+
+`runex precache` is a hidden command that stays for scripts that still call it. `--list-commands` prints each command named in `when_command_exists` once, separated by commas, without a line break. `--resolved` takes the answers from the caller, as in `lsd=1,7z=0`, and ignores commands the config does not name. Without either option runex looks the commands up itself. In the last two cases it prints a statement in the syntax of `--shell` that sets `RUNEX_CMD_CACHE_V1`.
 
 If you previously relied on `path_only = false`'s shell-native detection (cmdlets, aliases, user-defined functions), expect those rules to behave like `path_only = true` did before — only PATH-resolvable binaries match. Re-architecting that detection on top of `runex hook` is tracked separately.
 
@@ -529,6 +533,29 @@ no rule matched 'xyz'
 result: pass-through
 ```
 
+### Reasons a rule is skipped
+
+These are the texts the commands print for a rule that matches the token and is passed over.
+
+| Reason | `runex which --why` | `runex expand --dry-run` | `reason` in `--json` |
+|---|---|---|---|
+| The expansion equals the key (for glob and regex rules, the typed token), or exceeds 4096 bytes once rendered | `key == expand (self-loop)` | `self-loop` | `self_loop` |
+| `expand` or `when_command_exists` has no entry for the shell and no `default` | `no expand entry for current shell` | `no entry for current shell` | `no_shell_entry` |
+| The expansion is blank once `{}` is removed | `expand is blank once {} is removed` | `blank expansion` | `blank_expansion` |
+| A command in `when_command_exists` is missing | `when_command_exists [lsd: found, runex-no-such-command: NOT FOUND]` | `when_command_exists`<br>`lsd: found`<br>`runex-no-such-command: NOT FOUND` | `condition_failed` |
+
+When every matching rule is skipped, `runex expand` prints the token unchanged.
+
+When every matching rule is skipped, the first line printed by `runex which` depends on the reasons. The first line below that applies is printed; a blank expansion is ignored when another reason is present:
+
+- any rule with a missing command: `<token>  [skipped: <commands> not found]`
+- only self-loops, including a rendering over 4096 bytes: `<token>  [no-op: key and expansion are identical]`
+- only missing entries for the current shell: `<token>  [skipped: no entry for current shell]`
+- both a self-loop and a missing shell entry: `<token>  [skipped: self-loop or no entry for current shell]`
+- only blank expansions: `<token>  [skipped: expand is blank]`
+
+Without `--dry-run` or `--json`, when the expansion has a cursor placeholder, `runex expand` prints the text without `{}`, then the character U+001F, then the byte offset of the cursor.
+
 ### `runex timings`
 
 Shows per-phase timing breakdown of the expand flow, similar to `starship timings`:
@@ -546,7 +573,7 @@ $ runex timings ls --shell bash
  Total                        6.91ms
 ```
 
-When the key argument is omitted, all abbreviation keys are timed. Use `--json` for machine-readable output.
+When the key argument is omitted, all abbreviation keys are timed. Use `--json` for machine-readable output. A key argument over 1024 bytes is refused with exit code 1.
 
 ### `runex doctor` — rejected rule diagnostics
 
