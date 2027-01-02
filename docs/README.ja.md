@@ -183,4 +183,4 @@ runex は [fish shell の略語機能](https://fishshell.com/docs/current/cmds/a
 
 [MIT](../LICENSE) または [Apache-2.0](../LICENSE) のいずれかを選べます（デュアルライセンス）。別段の明示がない限り、あなたが本プロジェクトへの取り込みを意図して提出した貢献は、追加の条項や条件なしに、上記と同じデュアルライセンスで提供されるものとします。
 
-依存しているサードパーティ製ソフトウェアのライセンスは [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) に記載しています。
+依存しているサードパーティ製ソフトウェアのライセンスは [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) に記載しています。`runex licenses` コマンドは、runex のライセンスとこのファイルの内容を表示します。どちらも実行ファイルに組み込まれています。

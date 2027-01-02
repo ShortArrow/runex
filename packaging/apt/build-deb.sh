@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the runex Debian package from a statically linked release
-# executable: /usr/bin/runex and the licence under /usr/share/doc/runex.
+# executable: /usr/bin/runex and the license files under /usr/share/doc/runex.
 # The package has no Depends, so the .deb also installs on its own with
 # `apt install ./runex_<version>-1_<arch>.deb`.
 #
@@ -41,7 +41,7 @@ trap 'rm -rf "$root"' EXIT
 chmod 0755 "$root"
 mkdir -p "$root/usr/bin" "$root/usr/share/doc/runex" "$root/DEBIAN"
 install -m 0755 "$exe" "$root/usr/bin/runex"
-install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/runex/"
+install -m 0644 "$repo/LICENSE" "$repo/THIRD_PARTY_LICENSES.md" "$root/usr/share/doc/runex/"
 cat >"$root/usr/share/doc/runex/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: runex

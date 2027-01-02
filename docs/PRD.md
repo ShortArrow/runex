@@ -134,6 +134,7 @@ runex config type                        print the config file contents to stdou
 runex config show                        open the config file with the OS-associated app
 runex config reload                      regenerate the installed shell integration caches from the config file
 runex version                            show version and build commit
+runex licenses                           show the licenses of runex and its libraries
 ```
 
 Global flags (accepted by every subcommand):

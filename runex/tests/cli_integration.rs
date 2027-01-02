@@ -3034,7 +3034,7 @@ fn given_any_state_when_help_runs_then_every_public_subcommand_is_listed_and_hid
     let out = Command::new(bin()).arg("--help").output().unwrap();
     let help = String::from_utf8_lossy(&out.stdout);
     for sub in [
-        "expand", "list", "doctor", "version", "export", "which", "timings", "add", "remove",
+        "expand", "list", "doctor", "version", "licenses", "export", "which", "timings", "add", "remove",
         "config", "init",
     ] {
         assert!(help.lines().any(|l| l.trim_start().starts_with(sub)), "{sub} missing:\n{help}");
@@ -3249,4 +3249,30 @@ fn given_a_missing_explicit_config_when_list_or_timings_runs_then_it_fails() {
         let (_, stderr, ok) = run_in_home(dir.path(), &missing, &[cmd]);
         assert!(!ok, "{cmd} must fail on a missing --config: {stderr}");
     }
+}
+
+#[test]
+fn licenses_prints_the_license_of_runex_and_of_every_library_inside_it() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_runex")).arg("licenses").output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let printed = String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for file in ["LICENSE", "THIRD_PARTY_LICENSES.md"] {
+        let text = std::fs::read_to_string(root.join(file)).unwrap().replace("\r\n", "\n");
+        assert!(printed.contains(text.trim_end()), "{file} is not printed in full");
+    }
+}
+
+#[test]
+fn licenses_ends_quietly_when_the_reader_stops_early() {
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_runex"))
+        .arg("licenses")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }

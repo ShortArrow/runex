@@ -55,7 +55,7 @@ check "Installed-Size is set" test -n "$(field Installed-Size)"
 contents="$(dpkg-deb --contents "$deb")"
 check "the executable is /usr/bin/runex with mode 0755, owned by root" \
   grep -qE '^-rwxr-xr-x root/root .* \./usr/bin/runex$' <<<"$contents"
-for doc in copyright LICENSE; do
+for doc in copyright LICENSE THIRD_PARTY_LICENSES.md; do
   check "the package carries /usr/share/doc/runex/$doc" \
     grep -qE " \./usr/share/doc/runex/$doc\$" <<<"$contents"
 done

@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `runex licenses`, which prints the license of runex and the
+  license texts of the libraries compiled into it, so you can read them
+  even when your package manager installed no license list.
+
 ### Changed
 
+- `THIRD_PARTY_LICENSES.md` now contains the license texts of the crates
+  compiled into the released executables, and the Debian package
+  includes it. It used to name only option-ext.
 - GitHub release archives now include `LICENSE` and
   `THIRD_PARTY_LICENSES.md` beside the executable.
 - Changed `runex precache --shell pwsh` to omit U+0085, U+2028, and
