@@ -1,0 +1,17 @@
+name: scratch weekly check on five releases
+on:
+  push:
+    branches: [scratch/check-install]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:bookworm', 'debian:trixie', 'ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04']
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh check-install.sh https://pkg.shortarrow.jp/apt
