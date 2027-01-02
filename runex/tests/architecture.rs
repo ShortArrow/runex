@@ -430,7 +430,7 @@ fn every_module_belongs_to_a_layer() {
 
 /// The number of rows in `docs/behaviour-table.md`, so a row that is
 /// deleted or added needs an edit here as well.
-const BEHAVIOUR_TABLE_ROW_COUNT: usize = 123;
+const BEHAVIOUR_TABLE_ROW_COUNT: usize = 124;
 
 /// The `ID` cell of every row of `docs/behaviour-table.md`. Whether
 /// the tests a row names run is checked by
