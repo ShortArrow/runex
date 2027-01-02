@@ -1,0 +1,23 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: pkg.shortarrow.jp
+Label: ShortArrow
+Suite: stable
+Codename: stable
+Date: Fri, 01 Jan 2027 15:27:01 UTC
+Valid-Until: Thu, 01 Apr 2027 15:27:01 UTC
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ 01bc86b139ed8138262cf6c5f7d94e49ff8c4b1cda291930c5c7b25c85112162 4148 main/binary-amd64/Packages
+ 3ffba44c1fb1e6ac2e0a3dc50b50f5851245a8b087bd6d5b00e24f11762f242f 1361 main/binary-amd64/Packages.gz
+ ae2bd466845a910e17006ee0184f62895af87212357ba4f227c8d122c5ddc16e 4148 main/binary-arm64/Packages
+ 8170f2edf2f4fbc6c041bb270b387cc0eafc78f68090589144208fee7241c6de 1355 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQRIjEvjQwRxoM4TEEenHa/8LAb32wUCazfFyAAKCRCnHa/8LAb3
+28d1APsFxchRmUHZKN2VUctyje9mC70UXImeh29tGWjND112WQEA/A545/N5GbH6
+4zsK6pEX/PbdJznA4l0FhtCzcyVBaww=
+=Wjyt
+-----END PGP SIGNATURE-----
