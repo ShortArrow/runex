@@ -1,0 +1,31 @@
+name: scratch re-signing with throwaway keys
+on:
+  push:
+    branches: [scratch/resign-two-keys]
+permissions:
+  contents: read
+jobs:
+  resign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ShortArrow/pkg
+          ref: d4a7a3556885faa7b712225441123be230a2a8a6
+      - shell: bash
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          for t in ed25519 rsa4096; do gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "throwaway $t" $t sign 1d 2>/dev/null; done
+          one="$(gpg --batch --armor --export-secret-keys '=throwaway ed25519')"
+          two="$(gpg --batch --armor --export-secret-keys '=throwaway rsa4096')"
+          public="$(gpg --batch --armor --export '=throwaway rsa4096')"
+          try() {
+            echo "CASE $1"
+            SIGNING_KEY="$2" SIGNING_KEY_NEXT="$3" pwsh -File scripts/update-registry.ps1 -Operation Resign -Destination "$RUNNER_TEMP/site$4" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'holds no secret|Exception|rror' | head -3
+            f="$RUNNER_TEMP/site$4/apt/dists/stable/InRelease"
+            if [ -f "$f" ]; then gpg --batch --status-fd 1 --verify "$f" 2>/dev/null | awk '/VALIDSIG/{print "  valid signature, key type " $9}'; grep -E '^(Date|Valid-Until)' "$f" | sed 's/^/  /'; else echo "  nothing written"; fi
+          }
+          try "both secrets set" "$one" "$two" 1
+          try "only SIGNING_KEY set, SIGNING_KEY_NEXT empty as GitHub gives an unset secret" "$one" "" 2
+          try "only SIGNING_KEY_NEXT set" "" "$two" 3
+          try "a public key in SIGNING_KEY_NEXT" "$one" "$public" 4
