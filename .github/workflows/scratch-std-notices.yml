@@ -1,0 +1,23 @@
+name: scratch standard library notices
+on:
+  push:
+    branches: [scratch/std-notices]
+permissions:
+  contents: read
+jobs:
+  look:
+    name: Look (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable pinned 2026-04
+      - shell: bash
+        run: |
+          rustc --version
+          doc="$(rustc --print sysroot)/share/doc/rust"
+          ls -l "$doc" "$doc/licenses" || true
+          sha256sum "$doc/COPYRIGHT-library.html" 2>/dev/null || shasum -a 256 "$doc/COPYRIGHT-library.html"
+          grep -o '📦 [^<]*' "$doc/COPYRIGHT-library.html"
