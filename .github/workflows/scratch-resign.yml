@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ShortArrow/pkg
-          ref: d4a7a3556885faa7b712225441123be230a2a8a6
+          ref: 702812e8cb4b940a8ff031a7e641ab7e0d6643cc
       - shell: bash
         run: |
           export GNUPGHOME="$(mktemp -d)"
@@ -21,7 +21,7 @@ jobs:
           public="$(gpg --batch --armor --export '=throwaway rsa4096')"
           try() {
             echo "CASE $1"
-            SIGNING_KEY="$2" SIGNING_KEY_NEXT="$3" pwsh -File scripts/update-registry.ps1 -Operation Resign -Destination "$RUNNER_TEMP/site$4" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'holds no secret|Exception|rror' | head -3
+            SIGNING_KEY="$2" SIGNING_KEY_NEXT="$3" pwsh -File scripts/update-registry.ps1 -Operation Resign -Destination "$RUNNER_TEMP/site$4" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'holds no secret|Exception|rror' | head -3 || true
             f="$RUNNER_TEMP/site$4/apt/dists/stable/InRelease"
             if [ -f "$f" ]; then gpg --batch --status-fd 1 --verify "$f" 2>/dev/null | awk '/VALIDSIG/{print "  valid signature, key type " $9}'; grep -E '^(Date|Valid-Until)' "$f" | sed 's/^/  /'; else echo "  nothing written"; fi
           }
